@@ -110,7 +110,13 @@ def member_scores(page: int=Query(1,ge=1), page_size: int=Query(20,ge=1,le=100),
 
 @router.get("/api/admin/scores", dependencies=[Depends(require_admin)])
 def admin_scores(page: int=Query(1,ge=1), page_size: int=Query(20,ge=1,le=100), filters=Depends(score_filters), session: Session=Depends(get_session)):
-    return pagination(filtered_rows(session,True,**filters),page,page_size,True)
+    result = pagination(filtered_rows(session,True,**filters),page,page_size,True)
+    # 当前基线独立于评分历史，仅向管理员返回。
+    from app.scoring.configuration import load_configs
+    configs = load_configs(session)
+    for item in result["items"]:
+        item["current_standards"] = (item.get("score_detail") or {}).get("calculation", {}).get("standards") or configs.get("up_standards_" + item["up_name"].strip())
+    return result
 
 
 @router.get("/api/scores/filters", dependencies=[Depends(get_current_user)])

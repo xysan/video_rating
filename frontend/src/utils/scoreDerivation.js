@@ -32,7 +32,8 @@ export function deriveMetric(key, detail) {
     return result;
   }
   if (x == null) {
-    result.explanation = "核心指标缺失，无法计算。";
+    result.missing = true;
+    result.explanation = "缺失数据，暂按0分计";
     return result;
   }
   const standards = snapshot.standards?.[key],

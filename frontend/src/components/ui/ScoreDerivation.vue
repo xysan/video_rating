@@ -29,7 +29,7 @@ const adjustments = computed(() => props.video.score_detail?.bonus_and_penalty);
       <header>
         <span class="eyebrow">01 / BASELINE</span>
         <h3>UP主基线 · {{ video.up_name }}</h3>
-        <p>本次评分采用的基线快照；比例指标以百分数展示，播放量单位为次。</p>
+
       </header>
       <div class="derivation-baselines">
         <article
@@ -41,7 +41,7 @@ const adjustments = computed(() => props.video.score_detail?.bonus_and_penalty);
           <dl>
             <div v-for="(percentile, index) in percentiles" :key="percentile">
               <dt>{{ percentile }}</dt>
-              <dd>{{ key === "play" ? numberText(snapshot?.standards?.[key]?.[index]) : percentText(snapshot?.standards?.[key]?.[index]) }}</dd>
+              <dd>{{ key === "play" ? numberText(video.current_standards?.[key]?.[index]) : percentText(video.current_standards?.[key]?.[index]) }}</dd>
             </div>
           </dl>
         </article>
@@ -66,7 +66,7 @@ const adjustments = computed(() => props.video.score_detail?.bonus_and_penalty);
             </div>
             <strong>{{ numberText(item.score) }}<small> 分</small></strong>
           </header>
-          <p class="derivation-explanation">{{ item.explanation }}</p>
+          <p class="derivation-explanation" :class="{ 'missing-metric': item.missing }">{{ item.explanation }}</p>
           <div v-if="item.formula" class="derivation-formula">
             <span>代入公式</span>
             <p>
@@ -109,6 +109,7 @@ const adjustments = computed(() => props.video.score_detail?.bonus_and_penalty);
   </div>
 </template>
 <style scoped>
+.missing-metric { color: var(--color-danger); }
 .derivation-paper,
 .derivation-section {
   display: grid;

@@ -113,12 +113,10 @@ def calculate_video_score(video_data, up_standards, config):
     validate_rules(config)
     validate_standards(up_standards)
     metrics = {m: parse_metric_value(video_data.get(m)) for m in CORE_METRICS}
-    for metric in CORE_METRICS:
-        if metrics[metric] is None:
-            return {"status": "error", "message": "核心指标数据缺失，无法计算得分", "missing_fields": [metric], "final_score": None}
+    missing_fields = [m for m in CORE_METRICS if metrics[m] is None]
+    is_tentative = bool(missing_fields)
     points = config["interpolation_scores"]
-    scores = {m: (calc_reverse_score if m == "jump_3s" else calc_positive_score)(metrics[m], *up_standards[m], score_points=points) for m in CORE_METRICS}
-    missing_fields = []
+    scores = {m: 0.0 if metrics[m] is None else (calc_reverse_score if m == "jump_3s" else calc_positive_score)(metrics[m], *up_standards[m], score_points=points) for m in CORE_METRICS}
     zero = config["neutral_score"]
     difficulty = video_data.get("difficulty")
     efficiency = video_data.get("efficiency")
@@ -149,6 +147,7 @@ def calculate_video_score(video_data, up_standards, config):
         elif traffic["lower"] <= ratio <= traffic["upper"]:
             traffic_penalty = traffic["middle_penalty"]
     return {
+        "is_tentative": is_tentative,
         "status": "success" if not missing_fields else "partial_success",
         "final_score": round(base_score + ranking_bonus - traffic_penalty, 2),
         "base_score": round(base_score, 2),
