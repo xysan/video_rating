@@ -74,36 +74,38 @@ def sync_and_calculate(session_factory=SessionLocal, now=None, algorithm_version
             cutoff = (now.astimezone(timezone(timedelta(hours=8))) - timedelta(days=rules["calculation_age_days"])).date()
             videos = session.scalars(select(VideoSnapshot).where(*video_scope(), VideoSnapshot.publish_date <= now.astimezone(timezone(timedelta(hours=8))).date())).all()
             for video in videos:
-                key = "up_standards_" + video.up_name
+                key = "up_standards_" + video.up_name.strip()
                 standards = configs.get(key)
                 if standards is None:
                     summary["skipped"] += 1
                     summary["issues"].append({"video_snapshot_id": video.id, "reason": "缺失基线", "config_key": key})
                     continue
                 try:
-                    validate_standards(standards)
-                    input_hash = fingerprint({"raw_payload": video.raw_payload, "publish_date": video.publish_date, "up_name": video.up_name, "last_modified_at": video.last_modified_at})
-                    config_hash = fingerprint({"rules": rules, "standards": standards})
-                    existing = session.scalar(select(Score).where(Score.video_snapshot_id == video.id, Score.algorithm_version == algorithm_version))
-                    meta = (existing.score_detail or {}).get("calculation", {}) if existing else {}
-                    if meta.get("finalized") or (existing and not meta.get("daily_scoring") and video.publish_date <= cutoff):
-                        summary["unchanged"] += 1
-                        continue
-                    if not force_daily and existing and existing.calculated_at.date() == now.astimezone(timezone.utc).date():
-                        summary["unchanged"] += 1
-                        continue
-                    metrics = extract_metrics(video.raw_payload, rules["metric_fields"])
-                    result = calculate_video_score(metrics, standards, rules)
-                    if result["status"] == "error":
-                        raise ValueError(result["message"] + "：" + ",".join(result["missing_fields"]))
-                    if existing is None:
-                        existing = Score(video_snapshot_id=video.id, algorithm_version=algorithm_version)
-                        session.add(existing)
-                    existing.score = Decimal(str(result["final_score"]))
-                    existing.score_detail = {**result, "calculation": {"daily_scoring": True, "finalized": video.publish_date <= cutoff, "input_hash": input_hash, "config_hash": config_hash, "rules": rules, "standards": standards, "metrics": metrics}}
-                    existing.calculated_at = now.astimezone(timezone.utc).replace(tzinfo=None)
-                    summary["calculated"] += 1
-                except (ValueError, TypeError, OverflowError) as exc:
+                    with session.begin_nested():
+                        validate_standards(standards)
+                        input_hash = fingerprint({"raw_payload": video.raw_payload, "publish_date": video.publish_date, "up_name": video.up_name, "last_modified_at": video.last_modified_at})
+                        config_hash = fingerprint({"rules": rules, "standards": standards})
+                        existing = session.scalar(select(Score).where(Score.video_snapshot_id == video.id, Score.algorithm_version == algorithm_version))
+                        meta = (existing.score_detail or {}).get("calculation", {}) if existing else {}
+                        if existing and not existing.score_detail.get("is_tentative", False) and (meta.get("finalized") or (not meta.get("daily_scoring") and video.publish_date <= cutoff)):
+                            summary["unchanged"] += 1
+                            continue
+                        if not force_daily and existing and existing.calculated_at.date() == now.astimezone(timezone.utc).date():
+                            summary["unchanged"] += 1
+                            continue
+                        metrics = extract_metrics(video.raw_payload, rules["metric_fields"])
+                        result = calculate_video_score(metrics, standards, rules)
+                        if result["status"] == "error":
+                            raise ValueError(result["message"] + "：" + ",".join(result["missing_fields"]))
+                        if existing is None:
+                            existing = Score(video_snapshot_id=video.id, algorithm_version=algorithm_version)
+                            session.add(existing)
+                        existing.score = Decimal(str(result["final_score"]))
+                        existing.score_detail = {**result, "calculation": {"daily_scoring": True, "finalized": video.publish_date <= cutoff and not result["is_tentative"], "input_hash": input_hash, "config_hash": config_hash, "rules": rules, "standards": standards, "metrics": metrics}}
+                        existing.calculated_at = now.astimezone(timezone.utc).replace(tzinfo=None)
+                        summary["calculated"] += 1
+                except Exception as exc:
+                    logger.exception("单条视频评分失败 video_id=%s", video.id)
                     summary["skipped"] += 1
                     summary["issues"].append({"video_snapshot_id": video.id, "reason": str(exc)})
             if summary["skipped"]:

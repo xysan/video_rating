@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import logging
 import re
 from threading import Lock
@@ -60,6 +60,16 @@ def crawl_videos(bv_ids, client=None):
         return run(http)
 
 
+def crawl_snapshot_query(today=None):
+    # 定时与手动刷新共用范围；日期边界使用北京时间，保留全局排除规则。
+    today = today or datetime.now(timezone(timedelta(hours=8))).date()
+    return select(VideoSnapshot.raw_payload).where(
+        *video_scope(),
+        VideoSnapshot.publish_date >= today - timedelta(days=30),
+        VideoSnapshot.publish_date <= today,
+    )
+
+
 class BilibiliCacheService:
     def __init__(self, session_factory):
         self.session_factory = session_factory
@@ -71,7 +81,7 @@ class BilibiliCacheService:
             return {"status": "busy"}
         try:
             with self.session_factory() as session:
-                ids = {extract_bv(raw) for raw in session.scalars(select(VideoSnapshot.raw_payload).where(*video_scope()))}
+                ids = {extract_bv(raw) for raw in session.scalars(crawl_snapshot_query())}
             ids.discard(None)
             results = crawl_videos(ids)
             # 每轮替换，失败或已删除视频不会无限展示旧缓存。

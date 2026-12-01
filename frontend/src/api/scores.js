@@ -26,6 +26,7 @@ export function projectScore(row, admin = false) {
   return admin
     ? {
         ...publicRow,
+        current_standards: row.current_standards,
         score_detail: row.score_detail,
         raw_payload: row.raw_payload,
       }

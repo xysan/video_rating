@@ -374,7 +374,7 @@ async function download() {
               selected.total_score == null
                 ? "待评分"
                 : Number(selected.total_score).toFixed(2)
-            }}</strong>
+            }}</strong><span v-if="selected.score_detail?.is_tentative" class="tentative-score">暂定分（缺数据）</span>
           </div>
         </div>
         <ScoreDerivation :video="selected" />
@@ -439,3 +439,7 @@ async function download() {
     </AppDialog>
   </section>
 </template>
+
+<style scoped>
+.tentative-score { color: var(--color-danger); font-size: var(--text-sm); font-weight: 600; }
+</style>

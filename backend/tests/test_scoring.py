@@ -37,7 +37,12 @@ def test_parse(value,expected):
 
 def test_missing_and_config_changes():
     rules=read_initial_rules()
-    assert calculate_video_score({**VIDEO,"play":None},STANDARDS,rules)["final_score"] is None
+    tentative = calculate_video_score({**VIDEO,"play":None},STANDARDS,rules)
+    assert tentative["final_score"] == 46.0
+    assert tentative["is_tentative"] is True
+    assert tentative["score_details"]["play_score"] == 0
+    assert "play" in tentative["missing_fields"]
+    assert calculate_video_score(VIDEO, STANDARDS, rules)["is_tentative"] is False
     assert calculate_video_score({**VIDEO,"difficulty":None},STANDARDS,rules)["status"] == "partial_success"
     rules["weight_play"] = .5
     assert calculate_video_score(VIDEO,STANDARDS,rules)["final_score"] == 78.5
@@ -143,3 +148,30 @@ def test_batch_import_atomic_and_permissions(database):
     finally:
         app.dependency_overrides.pop(get_session,None)
         app.dependency_overrides.pop(get_current_user,None)
+
+
+def test_old_unscored_uses_feishu_without_bilibili(database, monkeypatch):
+    from app.sync import bilibili_crawler
+    def forbidden(*args, **kwargs):
+        raise AssertionError("历史补算不得请求 B 站")
+    monkeypatch.setattr(bilibili_crawler, "crawl_videos", forbidden)
+    monkeypatch.setattr(bilibili_crawler, "get_cached_video", forbidden)
+    _, factory = database
+    now = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    with factory() as session:
+        session.scalar(select(AlgorithmConfig).where(AlgorithmConfig.config_key == "metric_fields")).config_value = json.dumps({k:k for k in VIDEO})
+        session.add(AlgorithmConfig(config_key="up_standards_历史UP", config_value=json.dumps(STANDARDS)))
+        session.add(VideoSnapshot(feishu_record_id="old-unscored", up_name="历史UP", video_title="历史视频", publish_date=date(2026,10,10), raw_payload={"fields":VIDEO}, last_modified_at=now.replace(tzinfo=None)))
+        session.commit()
+    assert sync_and_calculate(factory, now)["calculated"] == 1
+    with factory() as session:
+        assert float(session.scalar(select(Score.score))) == 72.0
+
+
+def test_crawl_range_boundaries():
+    from app.sync.bilibili_crawler import crawl_snapshot_query
+    from sqlalchemy.dialects import mysql
+    sql = str(crawl_snapshot_query(date(2026,12,1)).compile(dialect=mysql.dialect(), compile_kwargs={"literal_binds":True}))
+    assert "publish_date >= '2026-11-01'" in sql
+    assert "publish_date <= '2026-12-01'" in sql
+    assert "善良的诚哥" in sql

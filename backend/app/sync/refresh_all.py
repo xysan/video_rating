@@ -48,7 +48,7 @@ class RefreshService:
                     break
                 time.sleep(.2)
             if cache["status"] == "failed":
-                raise RuntimeError("B站抓取失败")
+                logger.warning("B站抓取失败，继续使用飞书快照算分")
             while True:
                 scoring = sync_and_calculate(self.session_factory, force_daily=True)
                 if scoring["status"] != "busy":

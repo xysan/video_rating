@@ -32,10 +32,16 @@ async def lifespan(app):
     scheduler = BackgroundScheduler(timezone="Asia/Shanghai")
     def daily_score():
         try:
-            sync_and_calculate(SessionLocal)
+            import time
+            service.trigger()
+            while service.status()["running"]:
+                time.sleep(1)
+            if not service.status()["success"]:
+                raise RuntimeError("飞书同步失败，本轮不计算旧数据")
+            sync_and_calculate(SessionLocal, force_daily=True)
         except Exception:
             logging.getLogger(__name__).exception("每日评分失败")
-    scheduler.add_job(daily_score, "cron", hour=2, minute=30, id="daily_scoring", max_instances=1, coalesce=True)
+    scheduler.add_job(daily_score, "cron", hour=2, minute=30, id="daily_scoring", max_instances=1, coalesce=True, misfire_grace_time=86400)
     def refresh_highlights():
         from datetime import datetime
         from zoneinfo import ZoneInfo
