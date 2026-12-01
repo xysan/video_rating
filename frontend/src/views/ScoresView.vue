@@ -23,6 +23,7 @@ const blank = () => ({
   directors: [],
   date_from: "",
   date_to: "",
+  unchecked_only: false,
   is_published_15_days: false,
   sort_by: "publish_date",
   sort_order: "desc",
@@ -50,6 +51,18 @@ const rows = ref([]),
   loading = ref(false),
   error = ref(""),
   selected = ref(null);
+const checking = reactive(new Set());
+async function toggleCheck(row) {
+  if (checking.has(row.id)) return;
+  checking.add(row.id);
+  try {
+    const { data } = await api.put(`/api/admin/videos/${row.id}/check`, { is_checked: !row.is_checked });
+    row.is_checked = data.is_checked;
+    toast(data.is_checked ? "已标记为已核对" : "已标记为未核对");
+    if (applied.unchecked_only) await load();
+  } catch (e) { toast(errorMessage(e, "核对状态保存失败"), "error"); }
+  finally { checking.delete(row.id); }
+}
 async function load() {
   const run = ++sequence;
   controller?.abort();
@@ -215,6 +228,7 @@ async function download() {
       <div class="score-toolbar-actions">
         <AppButton variant="secondary" @click="reset">重置</AppButton>
         <div class="score-right-actions">
+          <label class="age-toggle"><input type="checkbox" v-model="filters.unchecked_only" />仅看未核对绩效</label>
           <label class="age-toggle"
             ><input
               type="checkbox"
@@ -278,11 +292,12 @@ async function download() {
               <th scope="col">平均播放进度</th>
               <th scope="col">播转粉率</th>
               <th v-if="admin" scope="col">操作</th>
+              <th v-if="admin" scope="col">绩效核对</th>
             </tr>
           </thead>
           <tbody v-if="loading">
             <tr v-for="n in 6" :key="n">
-              <td :colspan="admin ? 9 : 8">
+              <td :colspan="admin ? 10 : 8">
                 <div class="row-skeleton" aria-label="正在加载" />
               </td>
             </tr>
@@ -317,9 +332,10 @@ async function download() {
                   >查看明细</AppButton
                 >
               </td>
+              <td v-if="admin"><AppButton :variant="row.is_checked ? 'primary' : 'secondary'" :loading="checking.has(row.id)" :aria-pressed="!!row.is_checked" @click="toggleCheck(row)">{{ row.is_checked ? "已核对" : "未核对" }}</AppButton></td>
             </tr>
             <tr v-if="!rows.length">
-              <td :colspan="admin ? 9 : 8" class="table-empty">
+              <td :colspan="admin ? 10 : 8" class="table-empty">
                 <p>{{ error || "没有符合筛选条件的视频" }}</p>
                 <AppButton v-if="error" variant="secondary" @click="load"
                   >重新加载</AppButton

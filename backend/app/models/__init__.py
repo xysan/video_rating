@@ -35,6 +35,7 @@ class VideoSnapshot(Base):
     up_name: Mapped[str] = mapped_column(String(255))
     video_title: Mapped[str] = mapped_column(Text)
     publish_date: Mapped[date] = mapped_column(Date)
+    is_checked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
     raw_payload: Mapped[dict] = mapped_column(JSON)
     last_modified_at: Mapped[datetime] = mapped_column(DateTime)
     synced_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.current_timestamp())
