@@ -169,7 +169,7 @@ async function download() {
   exporting.value = true;
   try {
     const { data } = await api.get("/api/admin/scores/export", {
-      params: { ...applied, format: exportFormat.value },
+      params: { ...Object.fromEntries(Object.entries(applied).filter(([, value]) => value !== "" && value != null && (!Array.isArray(value) || value.length))), format: exportFormat.value.toLowerCase() },
       paramsSerializer: { indexes: null },
       responseType: "blob",
     });
