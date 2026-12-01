@@ -1,5 +1,6 @@
 import { api } from "./client";
 export const publicScoreFields = [
+  "is_checked",
   "difficulty",
   "efficiency",
   "traffic_ratio",

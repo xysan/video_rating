@@ -2,6 +2,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func
+from pydantic import BaseModel, StrictBool
 from typing import Literal
 from sqlalchemy.orm import Session
 
@@ -21,7 +22,7 @@ PUBLIC_FIELDS = ("BV号", "标题", "编导", "播放量", "3s跳出率", "播�
 def query_scores(admin=False):
     # 多算法版本仅选择最近一次计算结果，避免同一视频重复展示。
     latest = select(Score.id.label("score_id"), Score.video_snapshot_id.label("snapshot_id"), func.row_number().over(partition_by=Score.video_snapshot_id, order_by=(Score.calculated_at.desc(), Score.id.desc())).label("rn")).subquery()
-    columns = [VideoSnapshot.id, VideoSnapshot.up_name, VideoSnapshot.video_title, VideoSnapshot.publish_date, Score.score.label("total_score"), Score.algorithm_version]
+    columns = [VideoSnapshot.is_checked, VideoSnapshot.id, VideoSnapshot.up_name, VideoSnapshot.video_title, VideoSnapshot.publish_date, Score.score.label("total_score"), Score.algorithm_version]
     columns.extend(field(name) for name in PUBLIC_FIELDS)
     if admin:
         columns.extend([Score.score_detail, VideoSnapshot.raw_payload])
@@ -33,10 +34,12 @@ def director_label(value):
     return "tt" if value == "顾抒桐" else value
 
 
-def filtered_rows(session, admin=False, up_name=None, date_from=None, date_to=None, director=None, up_names=None, directors=None, is_published_15_days=False, sort_by="publish_date", sort_order="desc"):
+def filtered_rows(session, admin=False, up_name=None, date_from=None, date_to=None, director=None, up_names=None, directors=None, is_published_15_days=False, sort_by="publish_date", sort_order="desc", unchecked_only=False):
     if date_from and date_to and date_from > date_to:
         raise HTTPException(422, "开始日期不能晚于结束日期")
     query = query_scores(admin)
+    if unchecked_only:
+        query = query.where(VideoSnapshot.is_checked.is_(False))
     if up_name:
         query = query.where(VideoSnapshot.up_name == up_name)
     if up_names:
@@ -63,7 +66,7 @@ def public_video(row):
     raw = {"fields": {name: decode_field(row[name]) for name in PUBLIC_FIELDS}}
     bv = extract_bv(raw)
     cache = get_cached_video(bv) or {}
-    result = {key: row[key] for key in ("id", "up_name", "video_title", "publish_date", "total_score", "algorithm_version")}
+    result = {key: row[key] for key in ("id", "up_name", "video_title", "publish_date", "total_score", "algorithm_version", "is_checked")}
     result.update(bv_id=bv, cover_url=cache.get("cover_url"), title=cache.get("title") or row["video_title"], director=flatten(raw["fields"].get("编导")) or None)
     for key in ("play_count", "like_count", "coin_count", "favorite_count", "comment_count", "share_count", "danmaku_count", "ranking_status"):
         result[key] = cache.get(key)
@@ -91,11 +94,11 @@ def pagination(rows, page, page_size, admin=False):
 
 def score_filters(up_names: list[str] | None = Query(None), directors: list[str] | None = Query(None),
                   date_from: date | None = None, date_to: date | None = None,
-                  is_published_15_days: bool = False,
+                  is_published_15_days: bool = False, unchecked_only: bool = False,
                   sort_by: Literal["publish_date", "total_score"] = "publish_date",
                   sort_order: Literal["asc", "desc"] = "desc",
                   up_name: str | None = None, director: str | None = None):
-    return dict(up_names=up_names, directors=directors, date_from=date_from, date_to=date_to,
+    return dict(unchecked_only=unchecked_only, up_names=up_names, directors=directors, date_from=date_from, date_to=date_to,
                 is_published_15_days=is_published_15_days, sort_by=sort_by, sort_order=sort_order,
                 up_name=up_name, director=director)
 
@@ -153,3 +156,17 @@ def weekly_highlights(session, today, force=False):
         session.commit()
     # 周内仍遵守滚动30天范围和全局排除规则。
     return [v for v in payload.get("videos",[]) if v["up_name"] != "善良的诚哥" and str(v["publish_date"]) >= max("2026-10-01",(today-timedelta(days=29)).isoformat())]
+
+
+class CheckUpdate(BaseModel):
+    is_checked: StrictBool
+
+
+@router.put("/api/admin/videos/{video_id}/check", dependencies=[Depends(require_admin)])
+def update_check(video_id: int, body: CheckUpdate, session: Session = Depends(get_session)):
+    video = session.scalar(select(VideoSnapshot).where(VideoSnapshot.id == video_id, *video_scope()))
+    if video is None:
+        raise HTTPException(404, "视频不存在")
+    video.is_checked = body.is_checked
+    session.commit()
+    return {"id": video.id, "is_checked": video.is_checked}
