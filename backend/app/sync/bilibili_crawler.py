@@ -3,6 +3,8 @@ from copy import deepcopy
 from datetime import datetime, timezone, timedelta
 import logging
 import re
+import random
+import time
 from threading import Lock
 
 import httpx
@@ -11,6 +13,7 @@ from sqlalchemy import select
 
 from app.api.video_data import extract_bv
 from app.models import VideoSnapshot
+from app.config import get_settings
 
 from app.video_scope import video_scope
 
@@ -27,7 +30,12 @@ def get_cached_video(bv_id):
 def fetch_video(bv_id, client):
     if not re.fullmatch(r"BV[0-9A-Za-z]{10}", bv_id):
         raise ValueError("无效 BV 号")
+    time.sleep(random.uniform(0.1, 0.5))
     response = client.get("https://api.bilibili.com/x/web-interface/view", params={"bvid": bv_id})
+    # 仅对 412 重试一次，最终失败交由现有批次边界记录并跳过。
+    if response.status_code == 412:
+        time.sleep(1)
+        response = client.get("https://api.bilibili.com/x/web-interface/view", params={"bvid": bv_id})
     response.raise_for_status()
     body = response.json()
     if body.get("code") != 0:
@@ -45,7 +53,7 @@ def fetch_video(bv_id, client):
 def crawl_videos(bv_ids, client=None):
     def run(http):
         result = {}
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             futures = {pool.submit(fetch_video, bv, http): bv for bv in set(bv_ids) if bv}
             for future in as_completed(futures):
                 bv = futures[future]
@@ -56,7 +64,17 @@ def crawl_videos(bv_ids, client=None):
         return result
     if client is not None:
         return run(client)
-    with httpx.Client(timeout=15, headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.bilibili.com/"}) as http:
+    settings = get_settings()
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Referer": "https://www.bilibili.com/",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "zh-CN,zh;q=0.9",
+    }
+    cookie = settings.BILIBILI_COOKIE
+    if cookie:
+        headers["Cookie"] = cookie
+    with httpx.Client(timeout=15, headers=headers) as http:
         return run(http)
 
 
