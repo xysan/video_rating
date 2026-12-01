@@ -11,3 +11,7 @@ dist/
 *.db-journal
 *.db-wal
 *.db-shm
+
+.workbuddy/
+frontend/dist_pub/
+backups/
