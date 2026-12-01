@@ -1,19 +1,52 @@
 services:
   mysql:
     image: mysql:8.0
+    restart: unless-stopped
+    command: ["--innodb-buffer-pool-size=256M", "--max-connections=50", "--performance-schema=OFF", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
     environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE:?请填写根目录 .env}
-      MYSQL_USER: ${MYSQL_USER:?请填写根目录 .env}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请填写根目录 .env}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请填写根目录 .env}
-    ports:
-      - "127.0.0.1:${MYSQL_PORT:?请填写根目录 .env}:3306"
+      MYSQL_DATABASE: ${DB_NAME:?请配置数据库名}
+      MYSQL_USER: ${DB_USER:?请配置数据库用户}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?请配置数据库密码}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请配置root密码}
     volumes:
-      - mysql_data:/var/lib/mysql
+      - /data/video-rating/mysql:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysqladmin ping -h 127.0.0.1 -u root --silent']
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
       interval: 10s
       timeout: 5s
-      retries: 12
-volumes:
-  mysql_data:
+      retries: 30
+      start_period: 60s
+    mem_limit: 1g
+    logging: &logging
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    expose: ["8000"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"]
+      interval: 15s
+      timeout: 6s
+      retries: 10
+      start_period: 60s
+    mem_limit: 1g
+    logging: *logging
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      # - "443:443" # 域名与证书配置完成后启用
+    depends_on:
+      backend:
+        condition: service_healthy
+    mem_limit: 128m
+    logging: *logging
