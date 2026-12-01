@@ -69,7 +69,10 @@ HEADERS=['ID','BV号','UP主','编导','标题','发布日期','总分','播放�
 KEYS=['id','bv_id','up_name','director','video_title','publish_date','total_score','snapshot_play_count','interact_rate','jump_3s','progress','convert_rate','difficulty','efficiency','tags','traffic_ratio']
 DETAILS=['play_score','interact_score','jump_score','progress_score','convert_score','difficulty_score','efficiency_score']
 @router.get('/api/admin/scores/export')
-def export_scores(format: Literal['csv','xlsx']='csv', filters=Depends(score_filters), session: Session=Depends(get_session)):
+def export_scores(format: str='csv', filters=Depends(score_filters), session: Session=Depends(get_session)):
+    format = format.strip().lower()
+    if format not in ("csv", "xlsx"):
+        raise HTTPException(422, "导出格式仅支持 CSV 或 XLSX")
     rows=[]
     for row in filtered_rows(session,True,**filters):
         item=public_video(row);detail=row['score_detail'] or {}
