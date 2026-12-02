@@ -158,7 +158,7 @@ async function saveExtras() {
       },
     );
     Object.assign(selected.value, data);
-    toast("已保存到数据库并重算");
+    toast("保存成功，已重新计算得分");
   } catch (e) {
     toast(errorMessage(e, "保存失败"), "error");
   } finally {

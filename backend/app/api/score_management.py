@@ -35,9 +35,7 @@ def update_extras(video_id: int, body: Extras, session: Session=Depends(get_sess
             configs=load_configs(session)
             validate_rules(configs)
             rules={k:configs[k] for k in REQUIRED_KEYS}
-            if video.publish_date > datetime.now(timezone(timedelta(hours=8))).date()-timedelta(days=rules['calculation_age_days']):
-                raise HTTPException(409,'尚未达到评分日龄，未保存修改')
-            standards=configs.get('up_standards_'+video.up_name)
+            standards=configs.get('up_standards_'+video.up_name.strip())
             if standards is None: raise HTTPException(409,'缺失该 UP 主基线，未保存修改')
             payload=deepcopy(video.raw_payload)
             fields=payload.setdefault('fields',{})
@@ -55,9 +53,9 @@ def update_extras(video_id: int, body: Extras, session: Session=Depends(get_sess
                 score=Score(video_snapshot_id=video_id,algorithm_version='v1.0');session.add(score)
             score.score=Decimal(str(result['final_score']))
             score.calculated_at=datetime.now(timezone.utc).replace(tzinfo=None)
-            score.score_detail={**result,'calculation':{'rules':rules,'standards':standards,'metrics':metrics,'input_hash':fingerprint({'raw_payload':payload,'publish_date':video.publish_date,'up_name':video.up_name,'last_modified_at':video.last_modified_at}),'config_hash':fingerprint({'rules':rules,'standards':standards})}}
+            score.score_detail={**result,'calculation':{'daily_scoring':True,'finalized':video.publish_date <= datetime.now(timezone(timedelta(hours=8))).date()-timedelta(days=rules['calculation_age_days']) and not result['is_tentative'],'rules':rules,'standards':standards,'metrics':metrics,'input_hash':fingerprint({'raw_payload':payload,'publish_date':video.publish_date,'up_name':video.up_name,'last_modified_at':video.last_modified_at}),'config_hash':fingerprint({'rules':rules,'standards':standards})}}
             session.commit()
-            return {'id':video.id,'total_score':score.score,'score_detail':score.score_detail,**body.model_dump()}
+            return {'id':video.id,'total_score':score.score,'score_detail':score.score_detail,'current_standards':standards,'raw_payload':payload,**body.model_dump()}
         except HTTPException:
             session.rollback();raise
         except (ValueError,TypeError) as exc:
