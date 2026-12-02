@@ -1,17 +1,19 @@
 from datetime import datetime,timedelta,timezone
 import json
+import pytest
 from sqlalchemy import select,func
 from test_pr06 import client_db,role
 from app.models import VideoSnapshot,AlgorithmConfig,Score
 from app.scoring.initialize_configs import read_initial_rules
 
-def test_extras_transaction_and_recalculation(client_db):
+@pytest.mark.parametrize("age", [0, 5, 20])
+def test_extras_transaction_and_recalculation(client_db, age):
  c,engine,factory=client_db
  with factory() as s:
   rules=read_initial_rules()
   for k,v in rules.items():s.add(AlgorithmConfig(config_key=k,config_value=json.dumps(v)))
   s.add(AlgorithmConfig(config_key='up_standards_UP',config_value=json.dumps({k:vs for k,vs in {'play':[1,2,3,4,5],'interact':[.01,.02,.03,.04,.05],'jump_3s':[.1,.2,.3,.4,.5],'progress':[.1,.2,.3,.4,.5],'convert':[.001,.002,.003,.004,.005]}.items()})))
-  v=s.get(VideoSnapshot,1);v.publish_date=(datetime.now(timezone.utc)-timedelta(days=20)).date();v.raw_payload={'fields':{'播放量':3,'互动率':.03,'3s跳出率':.3,'平均播放进度':.3,'播转粉率':.003,'排行':['全站']}}
+  v=s.get(VideoSnapshot,1);v.publish_date=(datetime.now(timezone.utc)-timedelta(days=age)).date();v.raw_payload={'fields':{'播放量':3,'互动率':.03,'3s跳出率':.3,'平均播放进度':.3,'播转粉率':.003,'排行':['全站']}}
   s.commit()
  role('member');assert c.put('/api/admin/videos/1/extras',json={'difficulty':'S'}).status_code==403
  role('admin')
