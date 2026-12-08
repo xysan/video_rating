@@ -1,22 +1,12 @@
 <script setup>
 import { computed } from "vue";
-import {
-  PhPlay,
-  PhHeart,
-  PhCoins,
-  PhStar,
-  PhChatCircle,
-  PhShareNetwork,
-  PhChats,
-  PhSparkle,
-} from "@phosphor-icons/vue";
+import { PhSparkle } from "@phosphor-icons/vue";
 import GlassPanel from "../ui/GlassPanel.vue";
 import VideoMetrics from "./VideoMetrics.vue";
 import VideoCover from "./VideoCover.vue";
 import {
   scoreOf,
   isHighScore,
-  formatCount,
   titleOf,
 } from "../../utils/dashboard";
 const props = defineProps({ video: { type: Object, required: true } });
@@ -37,8 +27,8 @@ const score = computed(() => scoreOf(props.video));
       }}</time></VideoCover
     >
     <div class="video-card-body">
-      <h3 :title="titleOf(video)">{{ titleOf(video) }}</h3>
-      <div class="video-score-row">
+      <h3 class="video-title-offset" :title="titleOf(video)">{{ titleOf(video) }}</h3>
+      <div class="video-score-row video-score-offset">
         <span class="score-caption">综合得分</span
         ><strong v-if="score !== null" class="video-score"
           >{{ score.toFixed(2) }}<small>分</small></strong
@@ -49,7 +39,7 @@ const score = computed(() => scoreOf(props.video));
           aria-label="高分视频"
         />
       </div>
-      <VideoMetrics :video="video" />
+      <VideoMetrics class="video-metrics-offset" :video="video" />
       <footer class="video-credits">
         <strong :title="video.up_name">{{
           video.up_name || "未知 UP 主"
