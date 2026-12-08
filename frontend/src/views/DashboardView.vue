@@ -19,7 +19,7 @@ import {
 } from "@phosphor-icons/vue";
 import { api } from "../api/client";
 import { toast } from "../components/ui/toast";
-import GlassPanel from "../components/ui/GlassPanel.vue";
+import DashboardSection from "../components/dashboard/DashboardSection.vue";
 import AppButton from "../components/ui/AppButton.vue";
 import VideoCard from "../components/dashboard/VideoCard.vue";
 import VideoCover from "../components/dashboard/VideoCover.vue";
@@ -68,54 +68,42 @@ const videos = computed(() =>
       (b.id || 0) - (a.id || 0),
   ),
 );
-// 多卡片视口需要克隆整组，避免首尾切换时露出空白。
-const loopGroup = computed(() => {
+const pageIndex = ref(0);
+const columns = ref(1);
+const track = ref(null);
+const cardWidth = ref(0);
+const step = ref(0);
+const direction = ref(0);
+const animating = ref(false);
+let animationTimer;
+const visibleVideos = computed(() => {
   const items = videos.value;
-  if (items.length < 2) return items;
-  return Array.from(
-    { length: Math.max(1, Math.ceil(6 / items.length)) },
-    () => items,
-  ).flat();
+  if (!items.length) return [];
+  // 视口两侧各保留一张，切换结束后重排，首尾无需反向回滚。
+  return Array.from({ length: columns.value + 2 }, (_, i) =>
+    items[((pageIndex.value + i - 1) % items.length + items.length) % items.length]);
 });
-const loopVideos = computed(() =>
-  videos.value.length < 2
-    ? videos.value
-    : [...loopGroup.value, ...loopGroup.value, ...loopGroup.value],
-);
-let settleTimer, resizeObserver;
-function loopGeometry() {
-  const el = rail.value;
-  if (!el || videos.value.length < 2) return null;
-  const count = loopGroup.value.length;
-  const nodes = el.children;
-  if (!nodes[count * 2]) return null;
-  const left = (node) =>
-    node.getBoundingClientRect().left -
-    el.getBoundingClientRect().left +
-    el.scrollLeft;
-  return {
-    start: left(nodes[count]),
-    length: left(nodes[count * 2]) - left(nodes[count]),
-    step: nodes[count].getBoundingClientRect().width +
-      (parseFloat(getComputedStyle(el).columnGap) || 0),
-  };
+function finishMove() {
+  clearTimeout(animationTimer);
+  if (!animating.value) return;
+  pageIndex.value = (pageIndex.value + direction.value + videos.value.length) % videos.value.length;
+  animating.value = false;
+  direction.value = 0;
 }
-function normalizeLoop() {
-  const geometry = loopGeometry();
-  if (!geometry || geometry.length <= 0) return;
-  const { start, length } = geometry;
-  const offset = rail.value.scrollLeft - start;
-  if (offset < 0 || offset >= length) {
-    rail.value.scrollTo({
-      left: start + (((offset % length) + length) % length),
-      behavior: "instant",
-    });
-  }
-}
-function onRailScroll() {
-  clearTimeout(settleTimer);
-  settleTimer = setTimeout(normalizeLoop, 180);
-}
+let gridObserver;
+watch(rail, (element) => {
+  gridObserver?.disconnect();
+  if (!element) return;
+  gridObserver = new ResizeObserver(() => {
+    finishMove();
+    const style = getComputedStyle(element);
+    const tracks = style.gridTemplateColumns.split(" ").filter(Boolean);
+    columns.value = tracks.length || 1;
+    cardWidth.value = parseFloat(tracks[0]) || element.clientWidth;
+    step.value = cardWidth.value + (parseFloat(style.columnGap) || 0);
+  });
+  gridObserver.observe(element);
+});
 function resetAutoplay() {
   clearInterval(slideTimer);
   if (!paused.value && videos.value.length > 1) {
@@ -125,21 +113,10 @@ function resetAutoplay() {
   }
 }
 watch(paused, resetAutoplay);
-watch(rail, (el) => {
-  resizeObserver?.disconnect();
-  if (el) {
-    resizeObserver = new ResizeObserver(() => {
-      const geometry = loopGeometry();
-      if (geometry) el.scrollTo({ left: geometry.start, behavior: "instant" });
-    });
-    resizeObserver.observe(el);
-  }
-});
 watch(videos, async () => {
   await nextTick();
-  const geometry = loopGeometry();
-  if (geometry)
-    rail.value.scrollTo({ left: geometry.start, behavior: "instant" });
+  finishMove();
+  pageIndex.value = 0;
   resetAutoplay();
 });
 let controller, clockTimer, refreshTimer, slideTimer, motion;
@@ -181,18 +158,16 @@ async function refresh(force = false) {
     refreshing.value = false;
   }
 }
-function move(direction) {
-  const el = rail.value;
-  if (!el) return;
-  normalizeLoop();
-  const geometry = loopGeometry();
-  if (!geometry) return;
-  el.scrollTo({
-    // 按当前实际列宽对齐，避免拖动后的零碎偏移累积。
-    left: geometry.start +
-      (Math.round((el.scrollLeft - geometry.start) / geometry.step) + direction) * geometry.step,
-    behavior: reduced.value ? "instant" : "smooth",
-  });
+function move(delta) {
+  if (animating.value || videos.value.length < 2) return;
+  const nodes = track.value?.children;
+  if (!nodes?.length) return;
+  // 每次读取实际卡片槽位及间距，兼容窗口缩放和全屏切换。
+  step.value = nodes[0].getBoundingClientRect().width +
+    (parseFloat(getComputedStyle(track.value).columnGap) || 0);
+  direction.value = delta;
+  animating.value = true;
+  animationTimer = setTimeout(finishMove, reduced.value ? 0 : 460);
 }
 function motionChanged(event) {
   reduced.value = event.matches;
@@ -215,8 +190,8 @@ onBeforeUnmount(() => {
   fullscreen.value = false;
   clearInterval(rankTimer);
   controller?.abort();
-  clearTimeout(settleTimer);
-  resizeObserver?.disconnect();
+  gridObserver?.disconnect();
+  clearTimeout(animationTimer);
   document.removeEventListener("fullscreenchange", fullscreenChanged);
   [clockTimer, refreshTimer, slideTimer].forEach(clearInterval);
   motion?.removeEventListener("change", motionChanged);
@@ -253,8 +228,8 @@ onBeforeUnmount(() => {
       }}<button @click="refresh(true)" :disabled="refreshing">重新加载</button>
     </p>
     <div class="dashboard-zones">
-      <GlassPanel class="leaderboard" aria-labelledby="ranking-title">
-        <header class="section-heading">
+      <DashboardSection class="leaderboard" labelledby="ranking-title">
+        <template #heading>
           <div>
             <span class="section-kicker">THE TOP FIVE</span>
             <h2 id="ranking-title">
@@ -262,7 +237,7 @@ onBeforeUnmount(() => {
             </h2>
           </div>
           <span class="section-note">近 30 天 · 综合得分排名</span>
-        </header>
+        </template>
         <div v-if="loading" class="ranking-grid" aria-label="排行榜加载中">
           <div v-for="n in 5" :key="n" class="rank-skeleton skeleton" />
         </div>
@@ -276,9 +251,9 @@ onBeforeUnmount(() => {
           <li
             v-for="(video, index) in top"
             :key="`${video.up_name}-${video.video_title || video.title}`"
-            class="rank-card"
-            :class="[`rank-${index + 1}`, { 'rank-active': activeRank === index }]"
+            class="rank-slot"
           >
+            <article class="rank-card" :class="{ 'rank-active': activeRank === index }">
             <VideoCover :src="video.cover_url" :alt="titleOf(video)" />
             <img class="rank-medal" :src="'/medals/medal-' + (index + 1) + '.png'" :alt="`第${index+1}名奖牌`" />
             <div class="rank-info">
@@ -293,6 +268,7 @@ onBeforeUnmount(() => {
                 >
               </div>
             </div>
+            </article>
           </li>
         </TransitionGroup>
         <div v-else class="dashboard-empty">
@@ -302,9 +278,9 @@ onBeforeUnmount(() => {
             error ? "请重试获取真实数据" : "近 30 天暂无已评分作品"
           }}</span>
         </div>
-      </GlassPanel>
-      <section class="video-section" aria-labelledby="video-title">
-        <header class="section-heading">
+      </DashboardSection>
+      <DashboardSection class="video-section" labelledby="video-title">
+        <template #heading>
           <div>
             <span class="section-kicker">LATEST RELEASES</span>
             <h2 id="video-title">
@@ -315,7 +291,7 @@ onBeforeUnmount(() => {
             </h2>
           </div>
           <div class="rail-controls">
-            <span class="section-note">最新发布在前 · 横向浏览</span
+            <span class="section-note">第 {{ pageIndex + 1 }} / {{ videos.length }} 部</span
             ><button
               class="rail-button"
               :disabled="videos.length < 2"
@@ -340,7 +316,7 @@ onBeforeUnmount(() => {
               <PhArrowRight />
             </button>
           </div>
-        </header>
+        </template>
         <div v-if="loading" class="video-rail" aria-label="视频加载中">
           <div v-for="n in 5" :key="n" class="video-skeleton skeleton" />
         </div>
@@ -350,31 +326,31 @@ onBeforeUnmount(() => {
           class="video-rail"
           tabindex="0"
           role="region"
-          aria-label="近30天视频，使用左右方向键浏览"
+          aria-label="近30天视频，使用左右方向键翻页"
           @mouseenter="interacting = true"
           @mouseleave="interacting = false"
-          @scroll.passive="onRailScroll"
-          @scrollend="normalizeLoop"
           @touchstart.passive="paused = true"
           @wheel.passive="paused = true"
+          @keydown.up.prevent="move(-1)"
           @keydown.left.prevent="move(-1)"
+          @keydown.down.prevent="move(1)"
           @keydown.right.prevent="move(1)"
         >
-          <VideoCard
-            v-for="(video, index) in loopVideos"
-            :key="index"
-            :aria-hidden="
-              videos.length > 1 &&
-              (index < loopGroup.length || index >= loopGroup.length * 2)
-            "
-            :video="video"
-          />
+          <div ref="track" class="video-track"
+            :class="{ 'is-moving': animating && !reduced }"
+            :style="{ '--carousel-width': `${cardWidth}px`, transform: `translateX(${-step * (1 + direction)}px)` }"
+            @transitionend.self="finishMove">
+            <div v-for="(video, index) in visibleVideos" :key="index" class="video-slot"
+              :aria-hidden="index === 0 || index === columns + 1">
+              <VideoCard :video="video" />
+            </div>
+          </div>
         </div>
         <div v-else class="dashboard-empty videos-empty">
           <p>{{ error ? "视频暂不可用" : "近 30 天暂无发布记录" }}</p>
           <span>同步到真实视频后，将在这里展示</span>
         </div>
-      </section>
+      </DashboardSection>
     </div>
     <footer class="dashboard-footnote">
       <span>近 30 天发布 · 发布满 15 天后得出最终评分</span
