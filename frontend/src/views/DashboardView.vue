@@ -13,7 +13,7 @@ import {
   PhArrowRight,
   PhPause,
   PhPlay,
-  PhTrophy, PhHeart, PhCoins, PhChatCircle, PhStar,
+  PhTrophy,
   PhCornersOut,
   PhCornersIn,
 } from "@phosphor-icons/vue";
@@ -22,10 +22,8 @@ import { toast } from "../components/ui/toast";
 import DashboardSection from "../components/dashboard/DashboardSection.vue";
 import AppButton from "../components/ui/AppButton.vue";
 import VideoCard from "../components/dashboard/VideoCard.vue";
-import VideoCover from "../components/dashboard/VideoCover.vue";
-import { scoreOf, titleOf } from "../utils/dashboard";
+import HighlightVideoCard from "../components/dashboard/HighlightVideoCard.vue";
 import "../styles/dashboard.css";
-import VideoMetrics from "../components/dashboard/VideoMetrics.vue";
 import { isDashboardFullscreen as fullscreen } from "../auth/dashboardFullscreen";
 const activeRank = ref(0);
 let rankTimer;
@@ -204,7 +202,7 @@ onBeforeUnmount(() => {
       <div class="dashboard-tools">
         <button
           type="button"
-          class="rail-button fullscreen-icon"
+          class="rail-button"
           :title="fullscreen ? '退出全屏' : '全屏'"
           :aria-label="fullscreen ? '退出全屏' : '全屏'"
           @click="toggleFullscreen"
@@ -244,7 +242,6 @@ onBeforeUnmount(() => {
         <TransitionGroup
           v-else-if="top.length"
           name="rank"
-          :style="{ '--rank-columns': top.length }"
           tag="ol"
           class="ranking-grid"
         >
@@ -253,22 +250,7 @@ onBeforeUnmount(() => {
             :key="`${video.up_name}-${video.video_title || video.title}`"
             class="rank-slot"
           >
-            <article class="rank-card" :class="{ 'rank-active': activeRank === index }">
-            <VideoCover :src="video.cover_url" :alt="titleOf(video)" />
-            <img class="rank-medal" :src="'/medals/medal-' + (index + 1) + '.png'" :alt="`第${index+1}名奖牌`" />
-            <div class="rank-info">
-
-              <h3 :title="titleOf(video)">{{ titleOf(video) }}</h3>
-              <VideoMetrics :video="video" />
-              <div>
-                <span :title="video.up_name">{{ video.up_name }}</span
-                ><strong
-                  >{{ scoreOf(video)?.toFixed(2) ?? "—"
-                  }}<small>分</small></strong
-                >
-              </div>
-            </div>
-            </article>
+            <HighlightVideoCard :video="video" :rank="index + 1" :active="activeRank === index" />
           </li>
         </TransitionGroup>
         <div v-else class="dashboard-empty">
@@ -346,7 +328,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
-        <div v-else class="dashboard-empty videos-empty">
+        <div v-else class="dashboard-empty">
           <p>{{ error ? "视频暂不可用" : "近 30 天暂无发布记录" }}</p>
           <span>同步到真实视频后，将在这里展示</span>
         </div>
