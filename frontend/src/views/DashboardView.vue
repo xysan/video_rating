@@ -24,6 +24,11 @@ import AppButton from "../components/ui/AppButton.vue";
 import VideoCard from "../components/dashboard/VideoCard.vue";
 import HighlightVideoCard from "../components/dashboard/HighlightVideoCard.vue";
 import "../styles/dashboard.css";
+import "../styles/dashboard-legacy.css";
+import { needsLegacyDashboard, installLegacyDashboard } from "../utils/dashboardLegacy";
+const legacy = needsLegacyDashboard() || typeof ResizeObserver !== "function" || new URLSearchParams(window.location.search).get("dashboardLegacy") === "1";
+const dashboardRoot = ref(null);
+let stopLegacy;
 import { isDashboardFullscreen as fullscreen } from "../auth/dashboardFullscreen";
 const activeRank = ref(0);
 let rankTimer;
@@ -91,7 +96,7 @@ function finishMove() {
 let gridObserver;
 watch(rail, (element) => {
   gridObserver?.disconnect();
-  if (!element) return;
+  if (!element || legacy || typeof ResizeObserver !== "function") return;
   gridObserver = new ResizeObserver(() => {
     finishMove();
     const style = getComputedStyle(element);
@@ -162,7 +167,7 @@ function move(delta) {
   if (!nodes?.length) return;
   // 每次读取实际卡片槽位及间距，兼容窗口缩放和全屏切换。
   step.value = nodes[0].getBoundingClientRect().width +
-    (parseFloat(getComputedStyle(track.value).columnGap) || 0);
+    (legacy ? 8 : (parseFloat(getComputedStyle(track.value).columnGap) || 0));
   direction.value = delta;
   animating.value = true;
   animationTimer = setTimeout(finishMove, reduced.value ? 0 : 460);
@@ -171,11 +176,16 @@ function motionChanged(event) {
   reduced.value = event.matches;
 }
 onMounted(() => {
+  if (legacy) stopLegacy = installLegacyDashboard(dashboardRoot.value, (count, width, distance) => {
+    if (columns.value !== count || Math.abs(cardWidth.value - width) > 0.01) finishMove();
+    columns.value = count; cardWidth.value = width; step.value = distance;
+  });
   rankTimer = setInterval(() => { if (top.value.length) activeRank.value = (activeRank.value + 1) % top.value.length; }, 4000);
   document.addEventListener("fullscreenchange", fullscreenChanged);
   motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   reduced.value = motion.matches;
-  motion.addEventListener("change", motionChanged);
+  if (motion.addEventListener) motion.addEventListener("change", motionChanged);
+  else motion.addListener(motionChanged);
   refresh();
   clockTimer = setInterval(() => {
     now.value = new Date();
@@ -185,6 +195,7 @@ onMounted(() => {
   }, 60000);
 });
 onBeforeUnmount(() => {
+  stopLegacy?.();
   fullscreen.value = false;
   clearInterval(rankTimer);
   controller?.abort();
@@ -192,11 +203,12 @@ onBeforeUnmount(() => {
   clearTimeout(animationTimer);
   document.removeEventListener("fullscreenchange", fullscreenChanged);
   [clockTimer, refreshTimer, slideTimer].forEach(clearInterval);
-  motion?.removeEventListener("change", motionChanged);
+  if (motion?.removeEventListener) motion.removeEventListener("change", motionChanged);
+  else motion?.removeListener(motionChanged);
 });
 </script>
 <template>
-  <section class="dashboard" :aria-busy="loading">
+  <section ref="dashboardRoot" class="dashboard" :class="{ 'dashboard--legacy': legacy }" :aria-busy="loading">
     <header class="dashboard-heading">
       <span class="dashboard-breadcrumb">工作空间 <span class="breadcrumb-separator">/</span> 数据看板</span>
       <div class="dashboard-tools">

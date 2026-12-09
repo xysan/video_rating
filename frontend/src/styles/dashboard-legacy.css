@@ -1,0 +1,40 @@
+/* Old WebView only: no container units, ratio, flex-gap or logical padding required. */
+.dashboard--legacy .rank-slot,
+.dashboard--legacy .video-slot,
+.dashboard--legacy .rank-card,
+.dashboard--legacy .video-card,
+.dashboard--legacy .dashboard-card-panel { container-type: normal; }
+.dashboard--legacy .ranking-grid { gap: 0; }
+.dashboard--legacy .rank-slot + .rank-slot { margin-left: 8px; }
+.dashboard--legacy .rank-card,
+.dashboard--legacy .video-card {
+  width: var(--legacy-width, 0px);
+  height: var(--legacy-height, 0px);
+  aspect-ratio: auto;
+  box-sizing: border-box;
+}
+.dashboard--legacy .video-cover { height: var(--legacy-cover-height, 0px); aspect-ratio: auto; }
+.dashboard--legacy .rank-medal {
+  top: var(--legacy-medal-top, 0px);
+  left: var(--legacy-medal-left, 0px);
+  width: var(--dashboard-medal-size, 0px);
+  height: var(--dashboard-medal-size, 0px);
+}
+.dashboard--legacy .video-section > .dashboard-card-panel { padding: 0 8px; }
+.dashboard--legacy .video-section .video-rail { display: block; height: 100%; }
+.dashboard--legacy .video-track { display: flex; gap: 0; }
+.dashboard--legacy .video-slot { flex: 0 0 var(--carousel-width); }
+.dashboard--legacy .video-slot + .video-slot { margin-left: 8px; }
+.dashboard--legacy .rank-info,
+.dashboard--legacy .video-card-body { gap: 0; }
+.dashboard--legacy .rank-info > .video-metrics { margin-top: 0.55em; }
+.dashboard--legacy .video-card-body { padding: 0.15em 0.65em; }
+.dashboard--legacy .video-card-body > .video-title-offset,
+.dashboard--legacy .video-card-body > .video-score-offset,
+.dashboard--legacy .video-card-body > .video-metrics-offset { top: 0; }
+.dashboard--legacy .video-card-body > .video-score-row { margin: 0.35em 0 0; }
+.dashboard--legacy .video-card-body > .video-metrics { margin-top: 0.35em; }
+.dashboard--legacy .video-credits { padding-bottom: 0.25em; }
+
+/* Prevent Android text autosizing from overriding measured card typography. */
+.dashboard--legacy { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
