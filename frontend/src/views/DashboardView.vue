@@ -50,7 +50,7 @@ const loading = ref(true),
   updated = ref(null);
 const now = ref(new Date()),
   rail = ref(null),
-  paused = ref(true),
+  paused = ref(false),
   interacting = ref(false),
   reduced = ref(false);
 const dateText = computed(() =>
@@ -160,6 +160,10 @@ async function refresh(force = false) {
     loading.value = false;
     refreshing.value = false;
   }
+}
+function manualMove(delta) {
+  paused.value = true;
+  move(delta);
 }
 function move(delta) {
   if (animating.value || videos.value.length < 2) return;
@@ -298,14 +302,14 @@ onBeforeUnmount(() => {
               class="rail-button"
               aria-label="上一组视频"
               :disabled="!videos.length"
-              @click="move(-1)"
+              @click="manualMove(-1)"
             >
               <PhArrowLeft /></button
             ><button
               class="rail-button"
               aria-label="下一组视频"
               :disabled="!videos.length"
-              @click="move(1)"
+              @click="manualMove(1)"
             >
               <PhArrowRight />
             </button>
@@ -318,24 +322,22 @@ onBeforeUnmount(() => {
           v-else-if="videos.length"
           ref="rail"
           class="video-rail"
-          tabindex="0"
+
           role="region"
-          aria-label="近30天视频，使用左右方向键翻页"
+          aria-label="近30天视频，使用上方按钮切换视频"
           @mouseenter="interacting = true"
           @mouseleave="interacting = false"
           @touchstart.passive="paused = true"
           @wheel.passive="paused = true"
-          @keydown.up.prevent="move(-1)"
-          @keydown.left.prevent="move(-1)"
-          @keydown.down.prevent="move(1)"
-          @keydown.right.prevent="move(1)"
         >
           <div ref="track" class="video-track"
             :class="{ 'is-moving': animating && !reduced }"
             :style="{ '--carousel-width': `${cardWidth}px`, transform: `translateX(${-step * (1 + direction)}px)` }"
             @transitionend.self="finishMove">
             <div v-for="(video, index) in visibleVideos" :key="index" class="video-slot"
-              :aria-hidden="index === 0 || index === columns + 1">
+              :aria-hidden="index === 0 || index === columns + 1"
+              :tabindex="index > 0 && index <= columns ? 0 : -1"
+              @focusin="paused = true">
               <VideoCard :video="video" />
             </div>
           </div>

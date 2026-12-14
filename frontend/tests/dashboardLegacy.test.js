@@ -14,6 +14,8 @@ describe('电视内核兼容模式', () => {
       expect(result.cardWidth / result.cardHeight).toBeCloseTo(1.05);
       expect(result.cardHeight).toBeLessThanOrEqual(height * 0.88);
       expect(result.cardWidth).toBeLessThanOrEqual(result.slotWidth + 0.001);
-      expect(result.slotWidth * result.columns + 8 * (result.columns - 1)).toBeCloseTo(width);
+      expect(result.slotWidth).toBeCloseTo(result.cardWidth);
+      expect(result.slotWidth * result.columns + 8 * (result.columns - 1)).toBeLessThanOrEqual(width + 0.001);
     });
 });
+

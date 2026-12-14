@@ -9,8 +9,8 @@ export function needsLegacyDashboard(css = globalThis.CSS) {
 export function legacyRailLayout(width, height, gap = 8) {
   const cardHeight = Math.max(0, Math.min(height * 0.88, width / 1.05));
   const cardWidth = cardHeight * 1.05;
-  const columns = Math.max(1, Math.floor((width + gap) / (Math.max(260, cardWidth) + gap)));
-  return { columns, cardWidth, cardHeight, slotWidth: Math.max(0, (width - gap * (columns - 1)) / columns) };
+  const columns = Math.max(1, Math.floor((width + gap) / (cardWidth + gap)));
+  return { columns, cardWidth, cardHeight, slotWidth: cardWidth };
 }
 
 export function installLegacyDashboard(root, onRailLayout) {
@@ -71,3 +71,4 @@ export function installLegacyDashboard(root, onRailLayout) {
     root.removeEventListener('load', schedule, true);
   };
 }
+

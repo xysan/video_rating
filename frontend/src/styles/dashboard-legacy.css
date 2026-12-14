@@ -38,3 +38,13 @@
 
 /* Prevent Android text autosizing from overriding measured card typography. */
 .dashboard--legacy { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+/* Old WebViews may ignore flex gap: use margins for toolbar separation. */
+.dashboard--legacy .dashboard-heading,
+.dashboard--legacy .dashboard-tools,
+.dashboard--legacy .rail-controls { gap: 0; }
+.dashboard--legacy .dashboard-tools { margin-left: 0.65em; }
+.dashboard--legacy .dashboard-tools > * + *,
+.dashboard--legacy .rail-controls > * + * { margin-left: 0.65em; }
+.dashboard--legacy .section-heading h2 { gap: 0; }
+.dashboard--legacy .section-heading h2 > svg { margin-right: 0.35em; }
