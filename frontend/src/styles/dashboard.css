@@ -573,3 +573,21 @@
 .video-section .video-track {
   gap: var(--space-2);
 }
+
+/* Compact controls share the surrounding text scale on desktop and TV. */
+.dashboard .rail-button {
+  font-size: var(--text-sm);
+  width: 2em;
+  height: 2em;
+  padding: 0.3em;
+}
+.dashboard .dashboard-refresh {
+  font-size: var(--text-sm);
+  min-height: 2em;
+  padding: 0.25em 0.65em;
+  line-height: 1.4;
+}
+.dashboard .section-heading { min-height: 2em; }
+.dashboard .dashboard-section { gap: 0; }
+.dashboard .dashboard-section > .section-heading { margin-bottom: var(--space-3); }
+.dashboard .video-total { margin-left: 0.5em; }
