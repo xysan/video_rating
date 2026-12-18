@@ -58,19 +58,22 @@ async function toggleCheck(row) {
   try {
     const { data } = await api.put(`/api/admin/videos/${row.id}/check`, { is_checked: !row.is_checked });
     row.is_checked = data.is_checked;
-    toast(data.is_checked ? "已标记为已核对" : "已标记为未核对");
-    if (applied.unchecked_only || applied.filters || applied.sorts) await load();
+    await load({ id: row.id, message: data.is_checked ? "已标记为已核对" : "已标记为未核对" });
   } catch (e) { toast(errorMessage(e, "核对状态保存失败"), "error"); }
   finally { checking.delete(row.id); }
 }
-async function load() {
+async function load(change = null) {
+  const previousTotal = total.value;
+  const wasVisible = change && rows.value.some(row => row.id === change.id);
   const run = ++sequence;
   controller?.abort();
   controller = new AbortController();
-  loading.value = true;
   error.value = "";
-  rows.value = [];
-  selected.value = null;
+  if (!change) {
+    loading.value = true;
+    rows.value = [];
+    selected.value = null;
+  }
   try {
     const params = {
       page: page.value,
@@ -79,12 +82,30 @@ async function load() {
         Object.entries(applied).filter(([, value]) => value),
       ),
     };
-    const result = await fetchScores(admin.value, params, controller.signal);
-    if (run !== sequence) return;
+    // 静默刷新期间保留当前行，确认有效页后一次替换。
+    let result;
+    do {
+      result = await fetchScores(admin.value, params, controller.signal);
+      if (run !== sequence) return;
+      if (result.items.length || params.page === 1) break;
+      params.page = Math.max(1, Math.min(params.page - 1, Math.ceil(result.total / size.value)));
+    } while (true);
+    page.value = params.page;
     rows.value = result.items;
     total.value = result.total;
+    if (change) {
+      // 排序可能把记录移到其他页，仅凭本页缺少该 ID 不能判断被过滤。
+      const removed = wasVisible && (params.filters || params.unchecked_only)
+        && result.total < previousTotal && !result.items.some(row => row.id === change.id);
+      if (removed) toast("保存成功，该记录已不符合当前筛选条件，已从列表移除");
+      else toast(params.sorts ? "已保存并更新排序" : change.message);
+    }
   } catch (err) {
     if (run !== sequence || err.code === "ERR_CANCELED") return;
+    if (change) {
+      toast("修改已保存，但列表刷新失败，请重新加载", "error");
+      return;
+    }
     error.value = errorMessage(err, "评分数据加载失败，请重试");
     total.value = 0;
     toast(error.value, "error");
@@ -147,18 +168,21 @@ function openDetail(row) {
   });
 }
 async function saveExtras() {
+  const row = selected.value;
+  if (!row || saving.value) return;
   saving.value = true;
   try {
     const { data } = await api.put(
-      `/api/admin/videos/${selected.value.id}/extras`,
+      `/api/admin/videos/${row.id}/extras`,
       {
         ...extras,
         traffic_ratio:
           extras.traffic_ratio === "" ? null : extras.traffic_ratio,
       },
     );
-    Object.assign(selected.value, data);
-    toast("保存成功，已重新计算得分");
+    Object.assign(row, data);
+    if (selected.value === row) selected.value = null;
+    await load({ id: row.id, message: "保存成功，已重新计算得分" });
   } catch (e) {
     toast(errorMessage(e, "保存失败"), "error");
   } finally {
@@ -259,7 +283,7 @@ async function download(format) { exportFormat.value = format;
             <tr v-if="!rows.length">
               <td :colspan="admin ? 10 : 8" class="table-empty">
                 <p>{{ error || "没有符合筛选条件的视频" }}</p>
-                <AppButton v-if="error" variant="secondary" @click="load"
+                <AppButton v-if="error" variant="secondary" @click="load()"
                   >重新加载</AppButton
                 >
               </td>
