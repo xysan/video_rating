@@ -1,4 +1,5 @@
 <script setup>
+import ThemeTools from "../components/ui/ThemeTools.vue";
 import {
   computed,
   ref,
@@ -235,7 +236,7 @@ onBeforeUnmount(() => {
         >
         <time :datetime="now.toISOString()">{{ dateText }}</time>
       </div>
-      <span class="workspace-badge">NESTLEHOUSE · TEAM</span>
+      <ThemeTools />
     </header>
     <p v-if="error" class="dashboard-notice" role="alert">
       {{ error

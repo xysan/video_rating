@@ -231,33 +231,6 @@ function apply() {
 }
 </script>
 <template>
-  <Teleport defer v-if="admin" to="#score-export">
-    <details
-      class="score-export"
-      @keydown.esc="$event.currentTarget.open = false"
-      @focusout="
-        (e) => {
-          if (!e.currentTarget.contains(e.relatedTarget))
-            e.currentTarget.open = false;
-        }
-      "
-    >
-      <summary>{{ exporting ? "导出中…" : "导出 ▾" }}</summary>
-      <div class="picker-popup">
-        <button
-          v-for="fmt in ['csv', 'xlsx']"
-          :key="fmt"
-          :disabled="exporting"
-          @click="
-            $event.currentTarget.closest('details').open = false;
-            emit('download', fmt);
-          "
-        >
-          导出为 {{ fmt.toUpperCase() }}
-        </button>
-      </div>
-    </details>
-  </Teleport>
   <GlassPanel class="query-bar">
     <button
       :class="{ chosen: count }"
@@ -299,135 +272,163 @@ function apply() {
     <button class="clear" @click="emit('reset')">
       <PhArrowCounterClockwise />重置
     </button>
-  </GlassPanel>
-  <Teleport to="body">
-    <section
-      v-if="panel"
-      :key="panel"
-      ref="popup"
-      class="score-pop"
-      :class="panel"
-      role="dialog"
-      :aria-label="titles[panel]"
+    <details
+      v-if="admin"
+      class="score-export"
+      @keydown.esc="$event.currentTarget.open = false"
+      @focusout="
+        (e) => {
+          if (!e.currentTarget.contains(e.relatedTarget))
+            e.currentTarget.open = false;
+        }
+      "
     >
-      <div class="rule-editor">
-        <template v-if="panel === 'range'">
-          <GlassPicker date label="时间" v-model:range="dates" />
-        </template>
-        <template v-else-if="panel">
-          <div v-if="panel === 'filters'" class="logic">
-            符合以下
-            <GlassPicker
-              floating
-              label="匹配方式"
-              v-model="logic"
-              :options="choices({ and: '所有', or: '任意' })"
-            />
-            条件
-          </div>
-          <div v-for="(row, i) in rows" :key="i" class="rule">
-            <GlassPicker
-              floating
-              searchable
-              label="字段"
-              v-model="row.field"
-              :options="fields"
-              @update:model-value="
-                row.operator = 'eq';
-                row.values = ['', ''];
-              "
-            />
-            <GlassPicker
-              floating
-              v-if="panel === 'sorts'"
-              label="方向"
-              v-model="row.order"
-              :options="choices({ asc: '升序', desc: '降序' })"
-            />
-            <template v-else>
-              <GlassPicker
-                floating
-                label="操作符"
-                v-model="row.operator"
-                :options="operators(row.field)"
-                @update:model-value="row.values = ['', '']"
-              />
-              <div v-if="!row.operator.endsWith('empty')" class="values">
-                <template
-                  v-for="n in row.operator === 'between' ? 2 : 1"
-                  :key="n"
-                >
-                  <span v-if="n === 2">至</span>
-                  <GlassPicker
-                    floating
-                    v-if="row.field === 'publish_date'"
-                    date
-                    :label="''"
-                    v-model="row.values[n - 1]"
-                  />
-                  <GlassPicker
-                    floating
-                    v-else-if="presets(row)"
-                    searchable
-                    :allow-custom="
-                      row.field !== 'is_checked' &&
-                      (['contains', 'not_contains'].includes(row.operator) ||
-                        row.field === 'tags')
-                    "
-                    label="筛选值"
-                    :options="presets(row)"
-                    v-model="row.values[n - 1]"
-                  />
-                  <input
-                    v-else
-                    v-model="row.values[n - 1]"
-                    :type="numeric(row.field) ? 'number' : 'text'"
-                    step="any"
-                    :aria-label="names[row.field] + '筛选值' + n"
-                    :placeholder="ratio(row.field) ? '百分数' : '输入值'"
-                  />
-                  <span v-if="ratio(row.field)">%</span>
-                </template>
-              </div>
-            </template>
-            <button
-              class="remove"
-              aria-label="删除规则"
-              @click="rows.splice(i, 1)"
-            >
-              ×
-            </button>
-          </div>
-          <button class="add" @click="add">
-            ＋ 添加{{ panel === "filters" ? "条件" : "排序" }}
-          </button>
-        </template>
-      </div>
-
-      <footer>
+      <summary>{{ exporting ? "导出中…" : "导出 ▾" }}</summary>
+      <div class="picker-popup">
         <button
-          v-if="panel === 'range'"
-          class="clear"
+          v-for="fmt in ['csv', 'xlsx']"
+          :key="fmt"
+          :disabled="exporting"
           @click="
-            dates = ['', ''];
-            apply();
+            $event.currentTarget.closest('details').open = false;
+            emit('download', fmt);
           "
         >
-          清空
+          导出为 {{ fmt.toUpperCase() }}
         </button>
-        <AppButton variant="secondary" @click="panel = ''">取消</AppButton
-        ><AppButton
-          :disabled="panel === 'range' && !!dates[0] !== !!dates[1]"
-          @click="apply"
-          >应用</AppButton
-        >
-      </footer>
-    </section></Teleport
+      </div>
+    </details>
+  </GlassPanel>
+  <Teleport to="body"
+    ><Transition name="score-float">
+      <section
+        v-if="panel"
+        :key="panel"
+        ref="popup"
+        class="score-pop"
+        :class="panel"
+        role="dialog"
+        :aria-label="titles[panel]"
+      >
+        <div class="rule-editor">
+          <template v-if="panel === 'range'">
+            <GlassPicker date label="时间" v-model:range="dates" />
+          </template>
+          <template v-else-if="panel">
+            <div v-if="panel === 'filters'" class="logic">
+              符合以下
+              <GlassPicker
+                floating
+                label="匹配方式"
+                v-model="logic"
+                :options="choices({ and: '所有', or: '任意' })"
+              />
+              条件
+            </div>
+            <div v-for="(row, i) in rows" :key="i" class="rule">
+              <GlassPicker
+                floating
+                searchable
+                label="字段"
+                v-model="row.field"
+                :options="fields"
+                @update:model-value="
+                  row.operator = 'eq';
+                  row.values = ['', ''];
+                "
+              />
+              <GlassPicker
+                floating
+                v-if="panel === 'sorts'"
+                label="方向"
+                v-model="row.order"
+                :options="choices({ asc: '升序', desc: '降序' })"
+              />
+              <template v-else>
+                <GlassPicker
+                  floating
+                  label="操作符"
+                  v-model="row.operator"
+                  :options="operators(row.field)"
+                  @update:model-value="row.values = ['', '']"
+                />
+                <div v-if="!row.operator.endsWith('empty')" class="values">
+                  <template
+                    v-for="n in row.operator === 'between' ? 2 : 1"
+                    :key="n"
+                  >
+                    <span v-if="n === 2">至</span>
+                    <GlassPicker
+                      floating
+                      v-if="row.field === 'publish_date'"
+                      date
+                      :label="''"
+                      v-model="row.values[n - 1]"
+                    />
+                    <GlassPicker
+                      floating
+                      v-else-if="presets(row)"
+                      searchable
+                      :allow-custom="
+                        row.field !== 'is_checked' &&
+                        (['contains', 'not_contains'].includes(row.operator) ||
+                          row.field === 'tags')
+                      "
+                      label="筛选值"
+                      :options="presets(row)"
+                      v-model="row.values[n - 1]"
+                    />
+                    <input
+                      v-else
+                      v-model="row.values[n - 1]"
+                      :type="numeric(row.field) ? 'number' : 'text'"
+                      step="any"
+                      :aria-label="names[row.field] + '筛选值' + n"
+                      :placeholder="ratio(row.field) ? '百分数' : '输入值'"
+                    />
+                    <span v-if="ratio(row.field)">%</span>
+                  </template>
+                </div>
+              </template>
+              <button
+                class="remove"
+                aria-label="删除规则"
+                @click="rows.splice(i, 1)"
+              >
+                ×
+              </button>
+            </div>
+            <button class="add" @click="add">
+              ＋ 添加{{ panel === "filters" ? "条件" : "排序" }}
+            </button>
+          </template>
+        </div>
+
+        <footer>
+          <button
+            v-if="panel === 'range'"
+            class="clear"
+            @click="
+              dates = ['', ''];
+              apply();
+            "
+          >
+            清空
+          </button>
+          <AppButton variant="secondary" @click="panel = ''">取消</AppButton
+          ><AppButton
+            :disabled="panel === 'range' && !!dates[0] !== !!dates[1]"
+            @click="apply"
+            >应用</AppButton
+          >
+        </footer>
+      </section></Transition
+    ></Teleport
   >
 </template>
 <style scoped>
 .query-bar,
-.query-bar button,
+.query-bar > button,
 .query-bar label,
 .logic,
 .values {
@@ -436,12 +437,14 @@ function apply() {
   gap: 0.55rem;
 }
 .query-bar {
+  position: relative;
+  z-index: 4;
   flex-wrap: wrap;
   padding: clamp(0.8rem, 1.2vw, 1.3rem);
   gap: 0.75rem 1rem;
   flex: none;
 }
-.query-bar button,
+.query-bar > button,
 .rule-editor input,
 .remove,
 .add {
@@ -452,7 +455,7 @@ function apply() {
   padding: 0.65em 0.9em;
   font: inherit;
 }
-.query-bar button:hover,
+.query-bar > button:hover,
 .query-bar .chosen,
 .add,
 .score-export summary {
@@ -466,7 +469,7 @@ function apply() {
 .score-export {
   position: relative;
   z-index: 12;
-  margin-right: 1rem;
+  margin-left: auto;
 }
 .score-export summary {
   list-style: none;
@@ -509,7 +512,7 @@ function apply() {
 .query-bar {
   overflow: visible;
 }
-.query-bar button,
+.query-bar > button,
 .remove,
 .clear,
 .add {
@@ -518,16 +521,16 @@ function apply() {
   cursor: pointer;
   color: var(--color-text);
 }
-.query-bar button:hover,
+.query-bar > button:hover,
 .remove:hover,
 .clear:hover,
 .add:hover {
   background: rgba(255, 255, 255, 0.06);
 }
-.query-bar button.chosen,
-.query-bar button[aria-expanded="true"] {
+.query-bar > button.chosen,
+.query-bar > button[aria-expanded="true"] {
   color: var(--color-brand);
-  background: rgba(177, 153, 255, 0.17);
+  background: rgba(var(--theme-rgb), 0.17);
 }
 .score-export .picker-popup {
   width: max-content;
@@ -579,7 +582,7 @@ function apply() {
   aspect-ratio: auto;
 }
 .score-pop :deep(.inside) {
-  background: rgba(177, 153, 255, 0.17);
+  background: rgba(var(--theme-rgb), 0.17);
 }
 .score-pop footer {
   display: flex;
@@ -603,10 +606,10 @@ function apply() {
   border-radius: 999px;
   padding-inline: 1.15em;
   margin: 0;
-  background: rgba(183, 163, 255, 0.11);
+  background: rgba(var(--theme-rgb), 0.11);
 }
 .query-bar .clear:hover {
-  background: rgba(183, 163, 255, 0.19);
+  background: rgba(var(--theme-rgb), 0.19);
 }
 .score-pop {
   padding-bottom: 0.75rem;

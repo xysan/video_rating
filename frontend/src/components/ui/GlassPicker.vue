@@ -127,7 +127,7 @@ function pickDay(value) {
 }
 // Place nested menus in the top layer so a scrollable rules list cannot clip them.
 function placeMenu() {
-  const menu = root.value?.querySelector(".picker-popup");
+  const menu = root.value?.querySelector(".picker-popup:not([inert])");
   if (!props.floating || !menu || !trigger.value) return;
   const box = (props.date ? root.value : trigger.value).getBoundingClientRect();
   const width = document.documentElement.clientWidth;
@@ -253,6 +253,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", outside));
       <span>{{ display }}</span
       ><PhCalendarBlank v-if="date" /><PhCaretDown v-else />
     </button>
+    <Transition name="picker-float" @before-leave="el => el.setAttribute('inert','')">
     <div
       v-if="open || range"
       :popover="floating ? 'manual' : undefined"
@@ -363,6 +364,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", outside));
         </div></template
       >
     </div>
+    </Transition>
   </div>
 </template>
 
@@ -417,7 +419,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", outside));
   color: var(--color-muted);
 }
 .picker-popup .cursor:not([aria-pressed="true"]) {
-  background: rgba(179, 159, 255, 0.17);
+  background: var(--theme-soft);
   color: var(--color-brand);
 }
 .search-head ~ div button {

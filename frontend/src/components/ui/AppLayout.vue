@@ -1,4 +1,5 @@
 <script setup>
+import ThemeTools from "./ThemeTools.vue";
 import { computed } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import {
@@ -89,7 +90,7 @@ function logout() {
         <span
           >工作空间 <span class="breadcrumb-separator">/</span>
           {{ route.meta.title }}</span
-        ><div v-if="route.path === '/admin/scores'" id="score-export" style="margin-left:auto"></div><span class="workspace-badge">NESTLEHOUSE · TEAM</span>
+        ><ThemeTools v-if="!route.path.endsWith('/dashboard')" />
       </header>
       <RouterView />
     </main>
