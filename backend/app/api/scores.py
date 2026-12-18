@@ -14,6 +14,7 @@ from app.scoring.calculator import parse_metric_value
 from app.sync.bilibili_crawler import get_cached_video
 
 from app.video_scope import video_scope
+from app.api.score_rules import refine
 
 router = APIRouter()
 PUBLIC_FIELDS = ("BV号", "标题", "编导", "播放量", "3s跳出率", "播转粉率", "互动率", "平均播放进度", "排行", "制作难度", "时效情况", "投流情况")
@@ -34,7 +35,7 @@ def director_label(value):
     return "tt" if value == "顾抒桐" else value
 
 
-def filtered_rows(session, admin=False, up_name=None, date_from=None, date_to=None, director=None, up_names=None, directors=None, is_published_15_days=False, sort_by="publish_date", sort_order="desc", unchecked_only=False):
+def filtered_rows(session, admin=False, up_name=None, date_from=None, date_to=None, director=None, up_names=None, directors=None, is_published_15_days=False, sort_by="publish_date", sort_order="desc", unchecked_only=False, filters=None, sorts=None):
     if date_from and date_to and date_from > date_to:
         raise HTTPException(422, "开始日期不能晚于结束日期")
     query = query_scores(admin)
@@ -59,7 +60,7 @@ def filtered_rows(session, admin=False, up_name=None, date_from=None, date_to=No
         rows = [row for row in rows if director_label(director) == director_label(flatten(decode_field(row["编导"])))]
     if directors:
         rows = [row for row in rows if director_label(flatten(decode_field(row["编导"]))) in {director_label(value) for value in directors}]
-    return rows
+    return refine(rows, filters, sorts, public_video)
 
 
 def public_video(row):
@@ -92,13 +93,15 @@ def pagination(rows, page, page_size, admin=False):
     return {"items":items,"total":len(rows),"page":page,"page_size":page_size}
 
 
-def score_filters(up_names: list[str] | None = Query(None), directors: list[str] | None = Query(None),
+def score_filters(filters: str | None = None, sorts: str | None = None,
+                  start_date: date | None = None, end_date: date | None = None,
+                  up_names: list[str] | None = Query(None), directors: list[str] | None = Query(None),
                   date_from: date | None = None, date_to: date | None = None,
                   is_published_15_days: bool = False, unchecked_only: bool = False,
                   sort_by: Literal["publish_date", "total_score"] = "publish_date",
                   sort_order: Literal["asc", "desc"] = "desc",
                   up_name: str | None = None, director: str | None = None):
-    return dict(unchecked_only=unchecked_only, up_names=up_names, directors=directors, date_from=date_from, date_to=date_to,
+    return dict(filters=filters, sorts=sorts, unchecked_only=unchecked_only, up_names=up_names, directors=directors, date_from=start_date or date_from, date_to=end_date or date_to,
                 is_published_15_days=is_published_15_days, sort_by=sort_by, sort_order=sort_order,
                 up_name=up_name, director=director)
 

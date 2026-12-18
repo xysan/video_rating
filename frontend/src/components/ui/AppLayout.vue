@@ -89,7 +89,7 @@ function logout() {
         <span
           >工作空间 <span class="breadcrumb-separator">/</span>
           {{ route.meta.title }}</span
-        ><span class="workspace-badge">NESTLEHOUSE · TEAM</span>
+        ><div v-if="route.path === '/admin/scores'" id="score-export" style="margin-left:auto"></div><span class="workspace-badge">NESTLEHOUSE · TEAM</span>
       </header>
       <RouterView />
     </main>
