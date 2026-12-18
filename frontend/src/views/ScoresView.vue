@@ -5,9 +5,9 @@ import { session } from "../auth/session";
 import { fetchScores, percent } from "../api/scores";
 import { formatCount } from "../utils/dashboard";
 import GlassPanel from "../components/ui/GlassPanel.vue";
-import AppMultiSelect from "../components/ui/AppMultiSelect.vue";
+import ScoreQuery from "../components/ui/ScoreQuery.vue";
 import "../styles/scores-design.css";
-import GlassPicker from "../components/ui/GlassPicker.vue";
+
 import AppButton from "../components/ui/AppButton.vue";
 import AppPagination from "../components/ui/AppPagination.vue";
 import ScoreDerivation from "../components/ui/ScoreDerivation.vue";
@@ -19,14 +19,14 @@ const admin = computed(
   () => route.path.startsWith("/admin/") && session.user?.role === "admin",
 );
 const blank = () => ({
-  up_names: [],
-  directors: [],
-  date_from: "",
-  date_to: "",
+  filters: "",
+  sorts: "",
+  start_date: "",
+  end_date: "",
   unchecked_only: false,
   is_published_15_days: false,
-  sort_by: "publish_date",
-  sort_order: "desc",
+
+
 });
 const options = ref({ up_names: [], directors: [] }),
   saving = ref(false),
@@ -59,7 +59,7 @@ async function toggleCheck(row) {
     const { data } = await api.put(`/api/admin/videos/${row.id}/check`, { is_checked: !row.is_checked });
     row.is_checked = data.is_checked;
     toast(data.is_checked ? "已标记为已核对" : "已标记为未核对");
-    if (applied.unchecked_only) await load();
+    if (applied.unchecked_only || applied.filters || applied.sorts) await load();
   } catch (e) { toast(errorMessage(e, "核对状态保存失败"), "error"); }
   finally { checking.delete(row.id); }
 }
@@ -94,9 +94,9 @@ async function load() {
 }
 function search() {
   if (
-    filters.date_from &&
-    filters.date_to &&
-    filters.date_from > filters.date_to
+    filters.start_date &&
+    filters.end_date &&
+    filters.start_date > filters.end_date
   ) {
     toast("开始日期不能晚于结束日期", "error");
     return;
@@ -165,7 +165,7 @@ async function saveExtras() {
     saving.value = false;
   }
 }
-async function download() {
+async function download(format) { exportFormat.value = format;
   exporting.value = true;
   try {
     const { data } = await api.get("/api/admin/scores/export", {
@@ -195,85 +195,7 @@ async function download() {
         <h1>视频15日得分</h1>
       </div>
     </header>
-    <GlassPanel class="score-toolbar">
-      <div class="score-filter-fields">
-        <AppMultiSelect
-          id="score-up"
-          label="UP主"
-          v-model="filters.up_names"
-          :options="options.up_names"
-        />
-        <AppMultiSelect
-          id="score-director"
-          label="编导"
-          v-model="filters.directors"
-          :options="options.directors"
-        />
-        <div class="score-date-range">
-          <GlassPicker
-            id="filter-start"
-            v-model="filters.date_from"
-            date
-            label="开始日期"
-            :max="filters.date_to || undefined"
-          /><GlassPicker
-            id="filter-end"
-            v-model="filters.date_to"
-            date
-            label="结束日期"
-            :min="filters.date_from || undefined"
-          />
-        </div>
-      </div>
-      <div class="score-toolbar-actions">
-        <AppButton variant="secondary" @click="reset">重置</AppButton>
-        <div class="score-right-actions">
-          <label class="age-toggle"><input type="checkbox" v-model="filters.unchecked_only" />仅看未核对绩效</label>
-          <label class="age-toggle"
-            ><input
-              type="checkbox"
-              v-model="filters.is_published_15_days"
-            />发布满15日</label
-          >
-          <div class="sort-group">
-            <GlassPicker
-              v-model="filters.sort_by"
-              label="排序依据"
-              :options="[
-                { value: 'publish_date', label: '发布时间' },
-                { value: 'total_score', label: '总分' },
-              ]"
-            /><button
-              type="button"
-              :aria-label="
-                filters.sort_order === 'desc' ? '切换为升序' : '切换为降序'
-              "
-              @click="
-                filters.sort_order =
-                  filters.sort_order === 'desc' ? 'asc' : 'desc'
-              "
-            >
-              {{ filters.sort_order === "desc" ? "↓ 降序" : "↑ 升序" }}
-            </button>
-          </div>
-          <div v-if="admin" class="export-group">
-            <GlassPicker
-              v-model="exportFormat"
-              label="导出格式"
-              :options="[
-                { value: 'csv', label: 'CSV' },
-                { value: 'xlsx', label: 'XLSX' },
-              ]"
-            /><AppButton
-              :loading="exporting"
-              :disabled="loading"
-              @click="download"
-              >导出</AppButton
-            >
-          </div>
-        </div>
-      </div>
-    </GlassPanel>
+    <ScoreQuery :items="rows" :query="filters" :options="options" :admin="admin" :exporting="exporting" @change="Object.assign(filters, $event)" @reset="reset" @download="download" />
     <GlassPanel class="table-panel" :aria-busy="loading"
       ><div class="table-scroll">
         <table class="data-table">

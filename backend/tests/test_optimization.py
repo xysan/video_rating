@@ -78,3 +78,24 @@ def test_dynamic_filter_alias(client_db):
  for path in ['/api/admin/scores','/api/member/scores']:
   response=c.get(path,params={'directors':'tt'}).json()
   assert response['total']==1 and response['items'][0]['id']==1
+
+def test_dynamic_scores_export(client_db):
+    import csv
+    from io import BytesIO, StringIO
+    from openpyxl import load_workbook
+    c, _, _ = client_db
+    role("admin")
+    params = dict(filters=json.dumps({"logic":"or","conditions":[
+        {"field":"total_score","operator":"between","value":[87,89]},
+        {"field":"title","operator":"contains","value":"标题"}]}),
+        sorts=json.dumps([{"field":"play_count","order":"desc"},{"field":"total_score","order":"desc"}]))
+    expected = [4,3,2,1]
+    for path in ("admin","member"):
+        result = c.get(f"/api/{path}/scores",params={**params,"page_size":2,"page":2}).json()
+        assert result["total"] == 4 and [v["id"] for v in result["items"]] == expected[2:]
+    for fmt in ("csv","xlsx"):
+        res = c.get("/api/admin/scores/export",params={**params,"format":fmt})
+        rows = csv.reader(StringIO(res.text)) if fmt=="csv" else load_workbook(BytesIO(res.content)).active.values
+        assert [int(row[0]) for row in list(rows)[1:]] == expected
+    for bad in ("{", '{"conditions":[{"field":"raw_payload","operator":"is_empty"}]}'):
+        assert c.get("/api/member/scores",params={"filters":bad}).status_code == 422
