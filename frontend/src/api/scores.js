@@ -27,6 +27,7 @@ export function projectScore(row, admin = false) {
     ? {
         ...publicRow,
         current_standards: row.current_standards,
+        matched_ranking: row.matched_ranking,
         score_detail: row.score_detail,
         raw_payload: row.raw_payload,
       }

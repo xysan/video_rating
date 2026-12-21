@@ -175,3 +175,38 @@ def test_crawl_range_boundaries():
     assert "publish_date >= '2026-11-01'" in sql
     assert "publish_date <= '2026-12-01'" in sql
     assert "善良的诚哥" in sql
+
+
+@pytest.mark.parametrize("field,value,expected", [
+    ("排行", {"value":[{"text":"全站排行榜最高第12名"},{"text":"第401期每周必看"}]}, 10),
+    ("tags", "每周", 10),
+    ("ranking", json.dumps(["热门","全站排行榜最高第5名"]), 5),
+    ("榜单", ["热门收录"], 2),
+    ("排行", "无排名", 0),
+    ("排行", None, 0),
+])
+def test_rank_text(field, value, expected):
+    from app.scoring.task import extract_metrics
+    rules = read_initial_rules()
+    metrics = extract_metrics({"fields": {field:value}}, rules["metric_fields"])
+    video = {**VIDEO, "tags": metrics["tags"]}
+    result = calculate_video_score(video, STANDARDS, rules)
+    assert result["bonus_and_penalty"]["ranking_bonus"] == expected
+    rules["ranking_bonuses"] = {"热门": 20, "全站": 50, "每周": 100}
+    custom = calculate_video_score(video, STANDARDS, rules)
+    assert custom["bonus_and_penalty"]["ranking_bonus"] == expected * 10
+    assert custom["base_score"] == result["base_score"]
+
+
+@pytest.mark.parametrize("raw,label", [
+    ("全站排行榜最高第12名、、全站排行榜最高第5名、、第401期每周必看", "第401期每周必看"),
+    (["每周必看", "第402期每周必看"], "第402期每周必看"),
+    ("每周", "每周必看"),
+    (json.dumps(["热门收录", "全站排行榜最高第19名", "全站排行榜最高第5名"]), "全站排行榜最高第5名"),
+    ("全站", "全站"),
+    ({"value":[{"text":"热门收录"}]}, "热门收录"),
+    (None, "未上榜"),
+])
+def test_matched_ranking(raw, label):
+    from app.scoring.ranking import matched_ranking
+    assert matched_ranking(raw) == label

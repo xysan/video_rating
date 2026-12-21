@@ -1,3 +1,4 @@
+from app.scoring.ranking import ranking_field
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import hashlib
@@ -47,12 +48,13 @@ def extract_metrics(raw_payload, fields):
     result = {}
     for metric, field in fields.items():
         field = field or {"difficulty":"制作难度", "efficiency":"时效情况", "traffic_ratio":"投流情况"}.get(metric)
-        value = unwrap(source.get(field), multiple=metric == "tags") if field else None
-        if metric in ("difficulty", "efficiency", "tags"):
-            if metric != "tags" and value is not None and not isinstance(value, str):
+        if metric == "tags":
+            result[metric] = ranking_field(source, field)
+            continue
+        value = unwrap(source.get(field)) if field else None
+        if metric in ("difficulty", "efficiency"):
+            if value is not None and not isinstance(value, str):
                 raise ValueError("难度或效率格式无效")
-            if metric == "tags" and value is not None and not isinstance(value, (str, list)):
-                raise ValueError("榜单格式无效")
             result[metric] = value
         else:
             result[metric] = parse_metric_value(value)
