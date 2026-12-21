@@ -85,11 +85,7 @@ const adjustments = computed(() => props.video.score_detail?.bonus_and_penalty);
       <div class="derivation-summary">
         <h4>汇总与加减分</h4>
         <p>
-          榜单：{{
-            snapshot?.metrics?.tags?.join?.("、") ||
-            snapshot?.metrics?.tags ||
-            "未填写"
-          }}
+          榜单：{{ video.matched_ranking || "未上榜" }}
           · 榜单加分：<b>{{ numberText(adjustments?.ranking_bonus) }}</b> 分
         </p>
         <p>

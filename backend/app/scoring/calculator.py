@@ -1,5 +1,7 @@
 import math
 
+from app.scoring.ranking import ranking_field, ranking_points, ranking_rates
+
 CORE_METRICS = ("play", "interact", "jump_3s", "progress", "convert")
 WEIGHT_METRICS = CORE_METRICS + ("difficulty", "efficiency")
 
@@ -90,11 +92,9 @@ def validate_rules(config):
     efficiency = config["efficiency_scores"]
     if not isinstance(efficiency, dict) or set(efficiency) != {"按时", "推迟1-2天", "推迟2-3天", "推迟3-5天", "推迟5天以上"} or not all(numeric(v) for v in efficiency.values()):
         raise ConfigurationError("效率配置必须包含全部五种状态及有限分值")
-    ranking = config["ranking_bonuses"]
-    if not isinstance(ranking, list) or len(ranking) != 3 or any(not isinstance(item, dict) or set(item) != {"tag", "score"} or not numeric(item["score"]) for item in ranking):
-        raise ConfigurationError("榜单配置必须包含三个 tag/score 对象")
-    if [item["tag"] for item in ranking] != ["每周必看", "全站", "热门"]:
-        raise ConfigurationError("榜单优先级必须为每周必看、全站、热门")
+    ranking = ranking_rates(config["ranking_bonuses"])
+    if not ranking or not all(numeric(v) for v in ranking.values()):
+        raise ConfigurationError("榜单配置必须包含每周必看、全站、热门三个档位及有效分值")
     traffic = config["traffic_penalty_thresholds"]
     if not isinstance(traffic, dict) or set(traffic) != {"lower", "upper", "middle_penalty", "high_penalty"} or not all(numeric(v) and v >= 0 for v in traffic.values()) or traffic["lower"] > traffic["upper"]:
         raise ConfigurationError("投流阈值或扣分配置无效")
@@ -127,15 +127,10 @@ def calculate_video_score(video_data, up_standards, config):
     scores["difficulty"] = {level: config["score_diff_" + level] for level in ("S", "A", "B")}.get(difficulty, zero)
     scores["efficiency"] = config["efficiency_scores"].get(efficiency, zero)
     base_score = sum(scores[m] * config["weight_" + m] for m in WEIGHT_METRICS)
-    tags = video_data.get("tags")
-    ranking_bonus = zero
+    tags = ranking_field(video_data, config["metric_fields"]["tags"])
     if tags is None:
         missing_fields.append("tags")
-    else:
-        for item in config["ranking_bonuses"]:
-            if item["tag"] in tags:
-                ranking_bonus = item["score"]
-                break
+    ranking_bonus = ranking_points(tags, config["ranking_bonuses"])
     ratio = parse_metric_value(video_data.get("traffic_ratio"))
     traffic_penalty = zero
     if ratio is None:

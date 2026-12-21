@@ -126,8 +126,16 @@ def admin_scores(page: int=Query(1,ge=1), page_size: int=Query(20,ge=1,le=100), 
     result = pagination(filtered_rows(session,True,**filters),page,page_size,True)
     # 当前基线独立于评分历史，仅向管理员返回。
     from app.scoring.configuration import load_configs
+    from app.scoring.ranking import matched_ranking, ranking_field
     configs = load_configs(session)
     for item in result["items"]:
+        snapshot = (item.get("score_detail") or {}).get("calculation") or {}
+        metrics = snapshot.get("metrics") or {}
+        tags = ranking_field(metrics)
+        if tags is None:
+            payload = item.get("raw_payload") or {}
+            tags = ranking_field(payload.get("fields", payload), configs.get("metric_fields", {}).get("tags"))
+        item["matched_ranking"] = matched_ranking(tags)
         item["current_standards"] = (item.get("score_detail") or {}).get("calculation", {}).get("standards") or configs.get("up_standards_" + item["up_name"].strip())
     return result
 
