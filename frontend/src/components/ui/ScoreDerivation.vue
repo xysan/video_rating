@@ -141,8 +141,14 @@ const adjustments = computed(() => props.video.score_detail?.bonus_and_penalty);
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.derivation-baseline {
+  padding-inline: clamp(.65rem, 1.15vw, 1.25rem);
+  container-type: inline-size;
+}
 .derivation-baseline h4 {
-  font-size: var(--text-sm);
+  white-space: nowrap;
+  font-size: var(--text-body);
+  font-size: min(var(--text-intro), 15cqw);
   margin: 0 0 var(--space-3);
 }
 .derivation-baseline dl {
@@ -154,8 +160,8 @@ const adjustments = computed(() => props.video.score_detail?.bonus_and_penalty);
   display: flex;
   justify-content: space-between;
   gap: var(--space-2);
-  flex-wrap: wrap;
   font-size: var(--text-sm);
+  font-size: min(var(--text-sm), 10cqw);
 }
 .derivation-baseline dt {
   color: var(--color-muted);
@@ -269,7 +275,7 @@ const adjustments = computed(() => props.video.score_detail?.bonus_and_penalty);
 .derivation-card header>strong,.derivation-card footer strong,.derivation-summary strong{font-size:var(--text-heading)}
 .derivation-card footer{text-align:right;font-size:var(--text-body);color:var(--color-muted)}
 .derivation-card footer strong{color:var(--color-text);display:inline-block}
-.derivation-card h4,.derivation-baseline h4,.derivation-summary h4{font-size:var(--text-intro)}
+.derivation-card h4,.derivation-summary h4{font-size:var(--text-intro)}
 .derivation-summary{background:var(--color-nav)}
 
 .derivation-card header > strong,

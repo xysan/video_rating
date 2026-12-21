@@ -99,3 +99,36 @@ def test_dynamic_scores_export(client_db):
         assert [int(row[0]) for row in list(rows)[1:]] == expected
     for bad in ("{", '{"conditions":[{"field":"raw_payload","operator":"is_empty"}]}'):
         assert c.get("/api/member/scores",params={"filters":bad}).status_code == 422
+
+
+@pytest.mark.parametrize("field", ["播放量","互动率","3s跳出率","平均播放进度","播转粉率","制作难度","时效情况","投流情况"])
+def test_missing_data_only(client_db, field):
+    import csv
+    from io import BytesIO, StringIO
+    from openpyxl import load_workbook
+    c, _, factory = client_db
+    role("admin")
+    complete = dict(播放量=0, 互动率=0, 平均播放进度=0, 播转粉率=0, 制作难度="A", 时效情况="按时", 投流情况=0)
+    complete["3s跳出率"] = 0
+    with factory() as session:
+        for i in range(1, 5):
+            fields = complete.copy()
+            if i == 1:
+                fields.pop(field)
+            elif i == 2:
+                fields[field] = None
+            elif i == 3:
+                fields[field] = ""
+            video = session.get(VideoSnapshot, i)
+            video.video_title = "缺失测试"
+            video.raw_payload = {"fields": fields}
+        session.commit()
+    params = dict(missing_data_only=True, filters=json.dumps({"conditions":[{"field":"title","operator":"contains","value":"缺失测试"}]}), sorts=json.dumps([{"field":"total_score","order":"desc"}]))
+    for path in ("admin", "member"):
+        result = c.get(f"/api/{path}/scores", params=params).json()
+        ids = [v["id"] for v in result["items"]]
+        assert set(ids) == {1,2,3}
+    for fmt in ("csv", "xlsx"):
+        res = c.get("/api/admin/scores/export", params={**params,"format":fmt})
+        rows = csv.reader(StringIO(res.text)) if fmt=="csv" else load_workbook(BytesIO(res.content)).active.values
+        assert [int(row[0]) for row in list(rows)[1:]] == ids

@@ -220,7 +220,7 @@
 }
 .app-dialog.score-detail-dialog {
   width: 90vw;
-  max-width: 62.5rem;
+  max-width: 70rem;
   max-height: 90dvh;
 }
 .score-detail-dialog .dialog-content {
