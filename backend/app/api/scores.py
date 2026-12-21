@@ -35,7 +35,15 @@ def director_label(value):
     return "tt" if value == "顾抒桐" else value
 
 
-def filtered_rows(session, admin=False, up_name=None, date_from=None, date_to=None, director=None, up_names=None, directors=None, is_published_15_days=False, sort_by="publish_date", sort_order="desc", unchecked_only=False, filters=None, sorts=None):
+REQUIRED_VIDEO_FIELDS = ("播放量", "互动率", "3s跳出率", "平均播放进度", "播转粉率", "制作难度", "时效情况", "投流情况")
+
+
+def has_missing_data(row):
+    # 使用飞书快照原值，确保数字 0 和暂定分中的缺失占位不会混淆。
+    return any(not flatten(decode_field(row[name])).strip() for name in REQUIRED_VIDEO_FIELDS)
+
+
+def filtered_rows(session, admin=False, up_name=None, date_from=None, date_to=None, director=None, up_names=None, directors=None, is_published_15_days=False, sort_by="publish_date", sort_order="desc", unchecked_only=False, filters=None, sorts=None, missing_data_only=False):
     if date_from and date_to and date_from > date_to:
         raise HTTPException(422, "开始日期不能晚于结束日期")
     query = query_scores(admin)
@@ -60,6 +68,8 @@ def filtered_rows(session, admin=False, up_name=None, date_from=None, date_to=No
         rows = [row for row in rows if director_label(director) == director_label(flatten(decode_field(row["编导"])))]
     if directors:
         rows = [row for row in rows if director_label(flatten(decode_field(row["编导"]))) in {director_label(value) for value in directors}]
+    if missing_data_only:
+        rows = [row for row in rows if has_missing_data(row)]
     return refine(rows, filters, sorts, public_video)
 
 
@@ -97,11 +107,11 @@ def score_filters(filters: str | None = None, sorts: str | None = None,
                   start_date: date | None = None, end_date: date | None = None,
                   up_names: list[str] | None = Query(None), directors: list[str] | None = Query(None),
                   date_from: date | None = None, date_to: date | None = None,
-                  is_published_15_days: bool = False, unchecked_only: bool = False,
+                  is_published_15_days: bool = False, unchecked_only: bool = False, missing_data_only: bool = False,
                   sort_by: Literal["publish_date", "total_score"] = "publish_date",
                   sort_order: Literal["asc", "desc"] = "desc",
                   up_name: str | None = None, director: str | None = None):
-    return dict(filters=filters, sorts=sorts, unchecked_only=unchecked_only, up_names=up_names, directors=directors, date_from=start_date or date_from, date_to=end_date or date_to,
+    return dict(missing_data_only=missing_data_only, filters=filters, sorts=sorts, unchecked_only=unchecked_only, up_names=up_names, directors=directors, date_from=start_date or date_from, date_to=end_date or date_to,
                 is_published_15_days=is_published_15_days, sort_by=sort_by, sort_order=sort_order,
                 up_name=up_name, director=director)
 

@@ -25,6 +25,7 @@ const blank = () => ({
   end_date: "",
   unchecked_only: false,
   is_published_15_days: false,
+  missing_data_only: false,
 
 
 });
@@ -95,7 +96,7 @@ async function load(change = null) {
     total.value = result.total;
     if (change) {
       // 排序可能把记录移到其他页，仅凭本页缺少该 ID 不能判断被过滤。
-      const removed = wasVisible && (params.filters || params.unchecked_only)
+      const removed = wasVisible && (params.filters || params.unchecked_only || params.missing_data_only)
         && result.total < previousTotal && !result.items.some(row => row.id === change.id);
       if (removed) toast("保存成功，该记录已不符合当前筛选条件，已从列表移除");
       else toast(params.sorts ? "已保存并更新排序" : change.message);
