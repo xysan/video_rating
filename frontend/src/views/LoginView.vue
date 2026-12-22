@@ -1,4 +1,5 @@
 <script setup>
+import SiteFooter from "../components/ui/SiteFooter.vue";
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import {
@@ -124,5 +125,6 @@ async function login() {
         >
       </p>
     </div>
+    <SiteFooter />
   </main>
 </template>

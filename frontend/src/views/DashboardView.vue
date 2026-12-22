@@ -1,4 +1,5 @@
 <script setup>
+import SiteFooter from "../components/ui/SiteFooter.vue";
 import ThemeTools from "../components/ui/ThemeTools.vue";
 import {
   computed,
@@ -360,5 +361,6 @@ onBeforeUnmount(() => {
         · 每天刷新</span
       >
     </footer>
+    <SiteFooter />
   </section>
 </template>
