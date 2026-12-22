@@ -171,18 +171,30 @@ def weekly_highlights(session, today, force=False):
     key="system_weekly_highlights"
     cached=session.scalar(select(AlgorithmConfig).where(AlgorithmConfig.config_key==key))
     payload=json.loads(cached.config_value) if cached else {}
-    if force or payload.get("week") != week:
-        rows=filtered_rows(session,date_from=today-timedelta(days=29),date_to=today-timedelta(days=15))
-        eligible=[public_video(row) for row in rows if row["total_score"] is not None]
-        winners=sorted(eligible,key=lambda v:(v["score"],v["id"]),reverse=True)[:5]
+    # 周内保留有效名次，过期后从当前满 15 天的已评分视频中顺延补位。
+    rebuild = force or payload.get("week") != week
+    cutoff = max("2026-10-01", (today - timedelta(days=29)).isoformat())
+    videos = payload.get("videos", [])
+    retained = [] if rebuild else [
+        v for v in videos
+        if v["up_name"] != "善良的诚哥" and str(v["publish_date"]) >= cutoff
+    ]
+    if rebuild or len(retained) < 5:
+        existing = {v["id"] for v in retained}
+        rows = filtered_rows(session, date_from=today-timedelta(days=29), date_to=today-timedelta(days=15))
+        eligible = [public_video(row) for row in rows if row["total_score"] is not None]
+        candidates = [v for v in eligible if v["id"] not in existing]
+        candidates.sort(key=lambda v: (v["score"], v["id"]), reverse=True)
+        winners = retained + candidates[:5-len(retained)]
+        if not rebuild and winners == videos:
+            return videos
         keys=("id","score","up_name","video_title","cover_url","title","publish_date","play_count","interact_rate","comment_count","coin_count","like_count")
         payload={"week":week,"videos":[{k:v[k] for k in keys} for v in winners]}
         if cached is None:
             cached=AlgorithmConfig(config_key=key);session.add(cached)
         cached.config_value=json.dumps(payload,ensure_ascii=False,default=str)
         session.commit()
-    # 周内仍遵守滚动30天范围和全局排除规则。
-    return [v for v in payload.get("videos",[]) if v["up_name"] != "善良的诚哥" and str(v["publish_date"]) >= max("2026-10-01",(today-timedelta(days=29)).isoformat())]
+    return payload["videos"]
 
 
 class CheckUpdate(BaseModel):
